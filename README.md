@@ -1,32 +1,50 @@
 # Ceramic Shop — Microservices Platform (Hữu Nhật Ceramics)
 
-Monorepo kiến trúc Microservice (10 services + API Gateway) tách từ `ceramic_shop_server`.
+Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **10 Domain Microservices (`services/`)** tách từ `ceramic_shop_server` (chạy trực tiếp bằng Node.js/Python local, chưa dùng Docker).
 
-## Quy hoạch 10 Services & Cổng mặc định
+## Cấu trúc thư mục & Quy hoạch cổng
 
-| # | Service | Thư mục | Port mặc định | Database riêng |
-| :---: | :--- | :--- | :---: | :--- |
-| 0 | **API Gateway** | `services/api-gateway` | `5000` | — |
-| 1 | **Identity Service** *(đã triển khai)* | `services/identity-service` | `5001` | `identity_db` |
-| 2 | **Catalog Service** | `services/catalog-service` | `5002` | `catalog_db` |
-| 3 | **Return Service** | `services/return-service` | `5003` | `return_db` |
-| 4 | **Ceramic Assistant** | `services/ceramic-assistant` | `8019` | Neo4j |
-| 5 | **Policy Service** | `services/policy-service` | `5005` | `policy_db` |
-| 6 | **Order Service** | `services/order-service` | `5006` | `order_db` |
-| 7 | **Cart Service** | `services/cart-service` | `5007` | `cart_db` |
-| 8 | **Payment Service** | `services/payment-service` | `5008` | `payment_db` |
-| 9 | **Review Service** | `services/review-service` | `5009` | `review_db` |
-| 10 | **Notification Service** | `services/notification-service` | `5010` | `notification_db` |
+```text
+ceramic_shop/
+├── frontend/                     # React + Vite (port 5173) -> gọi API Gateway (:5000)
+├── api-gateway/                  # Edge Reverse Proxy + Auth tập trung (port 5000)
+├── services/                     # 10 Domain Microservices
+│   ├── identity-service/         # 1. Identity (port 5001, identity_db) — ĐÃ TRIỂN KHAI
+│   ├── catalog-service/          # 2. Catalog (port 5002, catalog_db)
+│   ├── return-service/           # 3. Return (port 5003, return_db)
+│   ├── ceramic-assistant/        # 4. Ceramic Assistant (port 8019, Neo4j)
+│   ├── policy-service/           # 5. Policy (port 5005, policy_db)
+│   ├── order-service/            # 6. Order (port 5006, order_db)
+│   ├── cart-service/             # 7. Cart (port 5007, cart_db)
+│   ├── payment-service/          # 8. Payment (port 5008, payment_db)
+│   ├── review-service/           # 9. Review (port 5009, review_db)
+│   └── notification-service/     # 10. Notification (port 5010, notification_db)
+└── infra/postgres/init-dbs.sql   # Script tạo các database PostgreSQL riêng
+```
 
 ## Quy ước nhánh Git
-* `main`: nhánh ổn định.
-* `hung`: nhánh phát triển chính của Hùng (`identity-service`, `return-service`, `payment-service`, `api-gateway`).
+* `main`: nhánh gốc.
+* `hung`: nhánh phát triển chính của Hùng (`api-gateway`, `identity-service`, `return-service`, `payment-service`).
 
-## Chạy nhanh `identity-service` cục bộ
-```bash
-cd services/identity-service
-cp .env.example .env
-npm install
-npx prisma db push
-npm run dev
-```
+## Chạy cục bộ (Local Dev)
+1. **Identity Service (`:5001`):**
+   ```bash
+   cd services/identity-service
+   cp .env.example .env
+   npm install
+   npx prisma db push
+   npm run dev
+   ```
+2. **API Gateway (`:5000`):**
+   ```bash
+   cd api-gateway
+   cp .env.example .env
+   npm install
+   npm run dev
+   ```
+3. **Frontend (`:5173`):**
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```

@@ -1,0 +1,477 @@
+/* 1. Nhúng bộ font EB Garamond / Newsreader (Tiêu đề Editorial) và Manrope / Be Vietnam Pro (Thân bài Humanist Sans) */
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=EB+Garamond:ital,wght@0,400..800;1,400..800&family=Manrope:wght@300;400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&display=swap');
+
+/* 2. Ba chỉ thị bắt buộc của Tailwind */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 3. Biến màu Dark Theme: Warm Luxury Dark Mode for Handcrafted Ceramics */
+:root {
+  --dark-bg-page: #171310;
+  --dark-bg-nav: #231f1c;
+  --dark-bg-banner: #1f1b18;
+  --dark-bg-section-alt: #1f1b18;
+  --dark-bg-card: #28221c;
+  --dark-bg-card-elevated: #322b24;
+  --dark-bg-card-hover: #3a3229;
+  --dark-bg-subbox: #1e1915;
+  --dark-bg-footer: #110d0b;
+  --dark-border: #4a3f35;
+  --dark-border-subtle: #554339;
+  --dark-primary: #d97736;
+  --dark-primary-hover: #ea8a4b;
+  --dark-on-primary: #f6f0e8;
+  --dark-text-heading: #f6f0e8;
+  --dark-text-body: #ded5c8;
+  --dark-text-secondary: #dbc1b4;
+  --dark-text-muted: #a89e92;
+  --dark-focus-ring: #d97736;
+  --dark-success: #86C6A0;
+  --dark-warning: #F1C27D;
+  --dark-error: #ffb4ab;
+}
+
+/* 4. Base styles mặc định cho toàn web */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  
+  body {
+    background-color: #faf7f2;
+    color: #4a3f35;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    transition: background-color 300ms ease-in-out, color 300ms ease-in-out;
+  }
+  
+  h1, h2, h3, h4 {
+    font-family: 'Newsreader', serif;
+    color: #2b221b;
+    letter-spacing: 0.01em;
+    transition: color 300ms ease-in-out;
+  }
+
+  html.dark body {
+    background-color: var(--dark-bg-page);
+    color: var(--dark-text-body);
+  }
+
+  /* Đổi màu h1..h4 sang màu sáng trong Dark Mode */
+  html.dark h1,
+  html.dark h2,
+  html.dark h3,
+  html.dark h4 {
+    color: var(--dark-text-heading);
+  }
+}
+
+/* Custom scrollbar for refined ceramic touch */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #faf7f2;
+}
+.dark ::-webkit-scrollbar-track {
+  background: var(--dark-bg-page);
+}
+::-webkit-scrollbar-thumb {
+  background: #e5dacd;
+  border-radius: 9999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--dark-border);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c2652a;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: var(--dark-primary);
+}
+
+/* 5. Cấu hình Dark Theme cho phía Quản Trị (Admin Scope) */
+html.dark .admin-scope {
+  background-color: var(--dark-bg-page);
+  color: var(--dark-text-body);
+}
+
+html.dark .admin-scope .bg-surface-container-lowest,
+html.dark .admin-scope .bg-surface,
+html.dark .admin-scope aside,
+html.dark .admin-scope header {
+  background-color: var(--dark-bg-card);
+  color: var(--dark-text-body);
+}
+
+html.dark .admin-scope .bg-surface-container,
+html.dark .admin-scope .bg-surface-container-low,
+html.dark .admin-scope [class*="bg-surface-container"] {
+  background-color: var(--dark-bg-section-alt);
+  color: var(--dark-text-body);
+}
+
+html.dark .admin-scope .bg-surface-container-high {
+  background-color: var(--dark-bg-card-elevated);
+  color: var(--dark-text-heading);
+}
+
+html.dark .admin-scope .text-on-surface,
+html.dark .admin-scope h1,
+html.dark .admin-scope h2,
+html.dark .admin-scope h3,
+html.dark .admin-scope h4 {
+  color: var(--dark-text-heading);
+}
+
+html.dark .admin-scope .text-on-surface-variant {
+  color: var(--dark-text-secondary);
+}
+
+html.dark .admin-scope .text-on-background {
+  color: var(--dark-text-body);
+}
+
+html.dark .admin-scope [class*="border-outline-variant"] {
+  border-color: var(--dark-border);
+}
+
+html.dark .admin-scope input,
+html.dark .admin-scope select,
+html.dark .admin-scope textarea {
+  background-color: var(--dark-bg-card) !important;
+  color: var(--dark-text-heading) !important;
+  border-color: var(--dark-border) !important;
+}
+
+html.dark .admin-scope input::placeholder,
+html.dark .admin-scope textarea::placeholder {
+  color: var(--dark-text-muted);
+}
+
+html.dark .admin-scope table tbody tr {
+  border-color: var(--dark-border-subtle);
+}
+
+html.dark .admin-scope table tbody tr:hover {
+  background-color: var(--dark-bg-card-hover) !important;
+}
+
+html.dark .admin-scope table thead th {
+  background-color: var(--dark-bg-section-alt) !important;
+  color: var(--dark-text-secondary) !important;
+  border-color: var(--dark-border-subtle) !important;
+}
+
+html.dark .admin-scope a.bg-primary-container,
+html.dark .admin-scope button.bg-primary-container,
+html.dark .admin-scope a.bg-primary,
+html.dark .admin-scope button.bg-primary {
+  background-color: var(--dark-primary) !important;
+  color: var(--dark-on-primary) !important;
+}
+
+html.dark .admin-scope a.bg-primary-container *,
+html.dark .admin-scope button.bg-primary-container *,
+html.dark .admin-scope a.bg-primary *,
+html.dark .admin-scope button.bg-primary * {
+  color: var(--dark-on-primary) !important;
+}
+
+/* Sidebar Nav Links Hover & Active trong Dark Mode */
+html.dark .admin-scope aside nav a:not(.bg-primary) {
+  color: var(--dark-text-secondary);
+}
+
+html.dark .admin-scope aside nav a:not(.bg-primary):hover {
+  background-color: var(--dark-bg-card-hover) !important;
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .admin-scope aside nav a:not(.bg-primary):hover * {
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .admin-scope aside nav a.bg-primary {
+  background-color: var(--dark-primary) !important;
+  color: var(--dark-on-primary) !important;
+}
+
+html.dark .admin-scope aside nav a.bg-primary * {
+  color: var(--dark-on-primary) !important;
+}
+
+html.dark .admin-scope aside nav a.bg-primary:hover {
+  background-color: var(--dark-primary-hover) !important;
+  color: var(--dark-on-primary) !important;
+}
+
+/* Chuẩn hóa các nút & icon hover dạng surface-container trong Admin Scope */
+html.dark .admin-scope .hover\:bg-surface-container:hover,
+html.dark .admin-scope .hover\:bg-surface-container-low:hover,
+html.dark .admin-scope .hover\:bg-surface-container-high:hover {
+  background-color: var(--dark-bg-card-hover) !important;
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .admin-scope .hover\:text-on-surface:hover {
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .admin-scope [class*="hover:bg-[#faf6f0]"]:hover,
+html.dark .admin-scope [class*="hover:bg-white"]:hover {
+  background-color: var(--dark-bg-card-hover) !important;
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .admin-scope .bg-white {
+  background-color: var(--dark-bg-card);
+  color: var(--dark-text-heading);
+}
+
+html.dark .admin-scope [class*="bg-[#faf6f0]"] {
+  background-color: var(--dark-bg-card) !important;
+}
+
+html.dark .admin-scope [class*="text-[#26201b]"] {
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .admin-scope [class*="border-[#e6dcce]"],
+html.dark .admin-scope [class*="border-[#ded0c0]"],
+html.dark .admin-scope [class*="border-[#ebdcd0]"] {
+  border-color: var(--dark-border-subtle) !important;
+}
+
+/* 6. Quy chuẩn thành phần Dark Mode: Espresso Warm Ceramic */
+
+/* Đồng bộ toàn cục các class ngữ nghĩa Material-3 khi bật Dark Mode */
+html.dark body,
+html.dark .bg-background {
+  background-color: var(--dark-bg-page) !important;
+  color: var(--dark-text-body) !important;
+}
+
+html.dark h1,
+html.dark h2,
+html.dark h3,
+html.dark h4,
+html.dark h5,
+html.dark h6,
+html.dark .text-on-background,
+html.dark .text-on-surface {
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .text-on-surface-variant,
+html.dark .text-secondary {
+  color: var(--dark-text-secondary) !important;
+}
+
+html.dark .text-outline,
+html.dark .text-text-muted {
+  color: var(--dark-text-muted) !important;
+}
+
+html.dark .text-primary,
+html.dark .text-sahara-primary {
+  color: var(--dark-primary) !important;
+}
+
+html.dark .hover\:text-on-surface:hover {
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark .hover\:text-primary:hover,
+html.dark .hover\:text-sahara-primary:hover {
+  color: var(--dark-primary-hover) !important;
+}
+
+/* Nền thẻ và vùng chứa (Surfaces) */
+html.dark .bg-surface,
+html.dark .bg-surface-container,
+html.dark .bg-surface-container-low,
+html.dark .bg-surface-container-lowest {
+  background-color: var(--dark-bg-card) !important;
+}
+
+html.dark .bg-surface-container-high,
+html.dark .bg-surface-container-highest,
+html.dark .bg-primary-fixed {
+  background-color: var(--dark-bg-card-elevated) !important;
+}
+
+html.dark .text-on-primary-fixed,
+html.dark .text-on-primary-fixed-variant {
+  color: var(--dark-primary) !important;
+}
+
+/* Trạng thái Hover của các lớp bề mặt */
+html.dark .hover\:bg-surface-container:hover,
+html.dark .hover\:bg-surface-container-low:hover,
+html.dark .hover\:bg-surface-container-high:hover,
+html.dark .hover\:bg-surface-container-highest:hover {
+  background-color: var(--dark-bg-card-hover) !important;
+}
+
+/* Viền & Đường phân cách (Borders & Dividers) */
+html.dark [class*="border-outline-variant"],
+html.dark [class*="border-outline"],
+html.dark [class*="border-[#e6dcce]"],
+html.dark [class*="border-[#ded0c0]"],
+html.dark [class*="border-[#ebdcd0]"],
+html.dark [class*="border-[#e5d8cb]"],
+html.dark [class*="border-[#e8ded2]"],
+html.dark [class*="border-[#ebe1d5]"],
+html.dark [class*="border-[#ece2d5]"],
+html.dark hr {
+  border-color: var(--dark-border) !important;
+}
+
+/* Nút chính Primary: nền #d97736, chữ #f6f0e8, hover #ea8a4b, vầng sáng ember */
+html.dark button.bg-sahara-primary,
+html.dark a.bg-sahara-primary,
+html.dark button.bg-primary,
+html.dark a.bg-primary,
+html.dark .dark\:bg-primary,
+html.dark [class*="dark:bg-primary"] {
+  background-color: var(--dark-primary) !important;
+  color: var(--dark-on-primary) !important;
+  box-shadow: 0 4px 16px rgba(217, 119, 54, 0.3);
+}
+
+html.dark button.bg-sahara-primary:hover,
+html.dark a.bg-sahara-primary:hover,
+html.dark button.bg-primary:hover,
+html.dark a.bg-primary:hover,
+html.dark .dark\:bg-primary:hover,
+html.dark [class*="dark:bg-primary"]:hover {
+  background-color: var(--dark-primary-hover) !important;
+  color: var(--dark-on-primary) !important;
+  box-shadow: 0 6px 20px rgba(217, 119, 54, 0.45);
+}
+
+html.dark button.bg-sahara-primary *,
+html.dark a.bg-sahara-primary *,
+html.dark button.bg-primary *,
+html.dark a.bg-primary *,
+html.dark .dark\:bg-primary *,
+html.dark [class*="dark:bg-primary"] * {
+  color: var(--dark-on-primary) !important;
+}
+
+/* Input toàn trang: nền #1e1915 (recessed depth), viền #4a3f35, chữ #f6f0e8 */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: var(--dark-bg-subbox) !important;
+  border-color: var(--dark-border) !important;
+  color: var(--dark-text-heading) !important;
+}
+
+html.dark input:focus,
+html.dark select:focus,
+html.dark textarea:focus {
+  outline: 2px solid var(--dark-focus-ring) !important;
+  outline-offset: 1px !important;
+  border-color: var(--dark-focus-ring) !important;
+  box-shadow: 0 0 0 1px var(--dark-focus-ring), 0 0 12px rgba(217, 119, 54, 0.15) !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: var(--dark-text-muted) !important;
+}
+
+/* Focus ring 2px chuẩn cho bàn phím & trợ năng */
+html.dark :focus-visible {
+  outline: 2px solid var(--dark-focus-ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* Đổ bóng tự nhiên theo chuẩn Warm Luxury (0 8px 24px -4px rgba(10, 8, 7, 0.6)) */
+html.dark .shadow-xl,
+html.dark .shadow-2xl,
+html.dark .shadow-lg,
+html.dark .shadow-md {
+  box-shadow: 0 8px 24px -4px rgba(10, 8, 7, 0.6) !important;
+}
+
+/* Trạng thái Status Badges toàn cục (Success, Warning, Error, Info, Subtle) theo Espresso Warm Ceramic */
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-100 {
+  background-color: rgba(134, 198, 160, 0.18) !important;
+}
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 {
+  color: var(--dark-success) !important;
+}
+html.dark .border-emerald-200,
+html.dark .border-emerald-300 {
+  border-color: rgba(134, 198, 160, 0.35) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: rgba(241, 194, 125, 0.18) !important;
+}
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: var(--dark-warning) !important;
+}
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: rgba(241, 194, 125, 0.35) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-100 {
+  background-color: rgba(240, 149, 140, 0.18) !important;
+}
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900 {
+  color: var(--dark-error) !important;
+}
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: rgba(240, 149, 140, 0.35) !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-blue-100 {
+  background-color: rgba(147, 197, 253, 0.18) !important;
+}
+html.dark .text-blue-700,
+html.dark .text-blue-800,
+html.dark .text-blue-900 {
+  color: #93c5fd !important;
+}
+html.dark .border-blue-200,
+html.dark .border-blue-300 {
+  border-color: rgba(147, 197, 253, 0.35) !important;
+}
+
+html.dark .bg-stone-100,
+html.dark .bg-stone-200 {
+  background-color: var(--dark-bg-card-elevated) !important;
+}
+html.dark .text-stone-600,
+html.dark .text-stone-700 {
+  color: var(--dark-text-secondary) !important;
+}
+html.dark .border-stone-200,
+html.dark .border-stone-300 {
+  border-color: var(--dark-border) !important;
+}
+
+/* Nâng độ tương phản hover cho nút bấm & tương tác ở Dark Mode */
+html.dark button:hover:not(:disabled),
+html.dark [role="button"]:hover {
+  filter: brightness(1.05);
+}
