@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// IDENTITY SERVICE — DATABASE PER SERVICE (identity_db)
+// ==========================================
+enum Role {
+  CUSTOMER
+  ADMIN
+  STAFF
+}
+
+enum AccountActionPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+  CHANGE_PASSWORD
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  password       String
+  name           String
+  role           Role     @default(CUSTOMER)
+  avatar         String?
+  isActive       Boolean  @default(true)
+  emailVerified  Boolean  @default(false)
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  refreshTokens       RefreshToken[]
+  accountActionTokens AccountActionToken[]
+  addresses           UserAddress[]
+}
+
+model AccountActionToken {
+  userId    String
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   AccountActionPurpose
+  tokenHash String               @unique
+  createdAt DateTime             @default(now())
+  expiresAt DateTime
+
+  @@id([userId, purpose])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model UserAddress {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  receiverName  String
+  receiverPhone String
+  addressDetail String
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
