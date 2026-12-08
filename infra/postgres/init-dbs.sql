@@ -1,0 +1,9 @@
+CREATE DATABASE identity_db;
+CREATE DATABASE catalog_db;
+CREATE DATABASE return_db;
+CREATE DATABASE policy_db;
+CREATE DATABASE order_db;
+CREATE DATABASE cart_db;
+CREATE DATABASE payment_db;
+CREATE DATABASE review_db;
+CREATE DATABASE notification_db;
