@@ -31,7 +31,14 @@ before(async () => {
       return res.end(JSON.stringify({ success: false, message: 'Invalid token' }));
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ service: 'mock-identity', path: req.url, spoofed: req.headers['x-user-id'] || null }));
+    res.end(
+      JSON.stringify({
+        service: 'mock-identity',
+        path: req.url,
+        spoofed: req.headers['x-user-id'] || null,
+        forwardedFor: req.headers['x-forwarded-for'] || null,
+      })
+    );
   });
 
   // Mock Order Service: echoes received X-User-* headers
@@ -88,6 +95,7 @@ describe('API Gateway smoke tests', () => {
     assert.equal(body.service, 'mock-identity');
     assert.equal(body.path, '/api/v1/auth/ping');
     assert.equal(body.spoofed, null);
+    assert.ok(body.forwardedFor, 'expected x-forwarded-for header to be propagated');
   });
 
   it('Protected /api/v1/orders rejects unauthenticated request with 401', async () => {

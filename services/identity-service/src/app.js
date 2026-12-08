@@ -8,6 +8,8 @@ const apiRoutes = require('./routes');
 const internalRoutes = require('./modules/internal/internal.route');
 
 const app = express();
+const trustProxy = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : 1;
+app.set('trust proxy', trustProxy);
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: true, credentials: true }));

@@ -10,6 +10,8 @@ const { stripUntrustedHeaders, createGatewayAuth } = require('./middlewares/gate
 
 function createGatewayApp() {
   const app = express();
+  const trustProxy = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : 1;
+  app.set('trust proxy', trustProxy);
 
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: true, credentials: true }));
@@ -72,6 +74,7 @@ function createGatewayApp() {
           createProxyMiddleware({
             target: route.target,
             changeOrigin: true,
+            xfwd: true,
             pathRewrite: (path) => `${mountPath}${path === '/' ? '' : path}`,
             on: {
               error: (err, req, res) => {
