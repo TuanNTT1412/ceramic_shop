@@ -1,0 +1,96 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ReturnStatus {
+  DRAFT_INSPECTING
+  CANCELLED_BY_CUSTOMER
+  TICKET_SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum ReturnReason {
+  DAMAGED_IN_TRANSIT
+  DEFECTIVE_PRODUCT
+  WRONG_ITEM
+  NOT_AS_DESCRIBED
+  OTHER
+}
+
+model ReturnRequest {
+  id             String       @id @default(uuid())
+  returnCode     String       @unique
+
+  orderId        String
+  customerId     String
+  orderDetailId  String
+
+  // Snapshots tu Order & Identity luc initiate de /my-requests va /admin tu doc
+  orderCode      String
+  productName    String
+  classification String?
+  unitPrice      Int
+  quantity       Int
+  subTotal       Int
+  aiProductCode  String?
+  productImage   String?
+  customerName   String?
+  customerEmail  String?
+  receiverName   String?
+  receiverPhone  String?
+
+  reason         ReturnReason
+  customerNote   String?      @db.Text
+  status         ReturnStatus @default(DRAFT_INSPECTING)
+
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  adminNote      String?      @db.Text
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  aiInspection   AiInspection?
+  refund         Refund?
+
+  @@index([customerId, createdAt])
+  @@index([orderDetailId, status])
+}
+
+model AiInspection {
+  id                    String        @id @default(uuid())
+  returnRequestId       String        @unique
+  returnRequest         ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+
+  captureSessionId      String?
+  capturedImages        Json?
+
+  aiDetectedDamage      Boolean       @default(false)
+  aiDamageScore         Float         @default(0.0)
+  aiDefectType          String?
+  estimatedRefundAmount Int           @default(0)
+
+  customerAgreedWithAi  Boolean
+  customerRejectReason  String?       @db.Text
+  defectDetails         Json?
+  resultImages          Json?
+
+  inspectedAt           DateTime      @default(now())
+}
+
+model Refund {
+  id              String        @id @default(uuid())
+  returnRequestId String        @unique
+  returnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+
+  refundAmount    Int
+  adminNote       String?       @db.Text
+  performedBy     String
+  createdAt       DateTime      @default(now())
+}
