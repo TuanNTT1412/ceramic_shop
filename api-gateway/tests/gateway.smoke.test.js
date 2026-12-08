@@ -7,6 +7,7 @@ process.env.INTERNAL_SERVICE_KEY = 'gw-test-key';
 
 let mockIdentityServer;
 let mockOrderServer;
+let mockPolicyServer;
 let gatewayServer;
 let gatewayUrl;
 
@@ -18,14 +19,13 @@ before(async () => {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ success: false, message: 'Bad internal key' }));
       }
-      if (req.headers.authorization === 'Bearer valid-token') {
+      const token = req.headers.authorization;
+      if (token === 'Bearer valid-token' || token === 'Bearer policy-admin-token') {
+        const user = token === 'Bearer policy-admin-token'
+          ? { userId: 'u-admin', role: 'ADMIN' }
+          : { userId: 'u-123', role: 'CUSTOMER', email: 'test@ceramic.vn' };
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(
-          JSON.stringify({
-            success: true,
-            data: { valid: true, user: { userId: 'u-123', role: 'CUSTOMER', email: 'test@ceramic.vn' } },
-          })
-        );
+        return res.end(JSON.stringify({ success: true, data: { valid: true, user } }));
       }
       res.writeHead(401, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ success: false, message: 'Invalid token' }));
@@ -54,11 +54,31 @@ before(async () => {
     );
   });
 
+  // Model Policy Service's role check at the downstream boundary.
+  mockPolicyServer = http.createServer((req, res) => {
+    if (req.method !== 'GET' || req.url !== '/api/v1/admin/policies') {
+      res.writeHead(404);
+      return res.end();
+    }
+
+    const allowed = req.headers.authorization === 'Bearer policy-admin-token'
+      && req.headers['x-user-role'] === 'ADMIN';
+    res.writeHead(allowed ? 200 : 403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      service: 'mock-policy',
+      path: req.url,
+      userId: req.headers['x-user-id'],
+      userRole: req.headers['x-user-role'],
+    }));
+  });
+
   await new Promise((r) => mockIdentityServer.listen(0, '127.0.0.1', r));
   await new Promise((r) => mockOrderServer.listen(0, '127.0.0.1', r));
+  await new Promise((r) => mockPolicyServer.listen(0, '127.0.0.1', r));
 
   process.env.IDENTITY_SERVICE_URL = `http://127.0.0.1:${mockIdentityServer.address().port}`;
   process.env.ORDER_SERVICE_URL = `http://127.0.0.1:${mockOrderServer.address().port}`;
+  process.env.POLICY_SERVICE_URL = `http://127.0.0.1:${mockPolicyServer.address().port}`;
 
   const { createGatewayApp } = require('../src/app');
   const app = createGatewayApp();
@@ -74,6 +94,7 @@ after(async () => {
   await new Promise((r) => gatewayServer.close(r));
   await new Promise((r) => mockIdentityServer.close(r));
   await new Promise((r) => mockOrderServer.close(r));
+  await new Promise((r) => mockPolicyServer.close(r));
 });
 
 describe('API Gateway smoke tests', () => {
@@ -101,6 +122,41 @@ describe('API Gateway smoke tests', () => {
   it('Protected /api/v1/orders rejects unauthenticated request with 401', async () => {
     const res = await fetch(`${gatewayUrl}/api/v1/orders`);
     assert.equal(res.status, 401);
+  });
+
+  it('Protected /api/v1/admin/policies rejects unauthenticated request with 401', async () => {
+    const res = await fetch(`${gatewayUrl}/api/v1/admin/policies`);
+    assert.equal(res.status, 401);
+  });
+
+  it('Protected /api/v1/admin/policies forwards an ADMIN request to Policy Service', async () => {
+    const res = await fetch(`${gatewayUrl}/api/v1/admin/policies`, {
+      headers: { Authorization: 'Bearer policy-admin-token' },
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      service: 'mock-policy',
+      path: '/api/v1/admin/policies',
+      userId: 'u-admin',
+      userRole: 'ADMIN',
+    });
+  });
+
+  it('Protected /api/v1/admin/policies returns the Policy Service denial for CUSTOMER', async () => {
+    const res = await fetch(`${gatewayUrl}/api/v1/admin/policies`, {
+      headers: {
+        Authorization: 'Bearer valid-token',
+        'X-User-Id': 'u-admin',
+        'X-User-Role': 'ADMIN',
+      },
+    });
+    assert.equal(res.status, 403);
+    assert.deepEqual(await res.json(), {
+      service: 'mock-policy',
+      path: '/api/v1/admin/policies',
+      userId: 'u-123',
+      userRole: 'CUSTOMER',
+    });
   });
 
   it('Protected /api/v1/orders verifies token via Identity and forwards X-User-Id & X-User-Role', async () => {

@@ -45,6 +45,12 @@ function getServiceRoutes() {
       authMode: 'optional',
     },
     {
+      name: 'policy-service',
+      prefixes: ['/admin/policies'],
+      target: process.env.POLICY_SERVICE_URL || 'http://localhost:5005',
+      authMode: 'required',
+    },
+    {
       name: 'order-service',
       prefixes: ['/orders'],
       target: process.env.ORDER_SERVICE_URL || 'http://localhost:5006',
