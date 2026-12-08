@@ -7,9 +7,19 @@ const errorHandler = require('./middlewares/error.middleware');
 const apiRoutes = require('./routes');
 const internalRoutes = require('./modules/internal/internal.route');
 
+function parseTrustProxy(value, defaultValue = 1) {
+  if (value === undefined || value === null) return defaultValue;
+  const normalized = String(value).trim();
+  if (!normalized) return defaultValue;
+  const lower = normalized.toLowerCase();
+  if (lower === 'false' || lower === '0') return false;
+  if (lower === 'true') return true;
+  if (/^\d+$/.test(normalized)) return Number(normalized);
+  return normalized;
+}
+
 const app = express();
-const trustProxy = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : 1;
-app.set('trust proxy', trustProxy);
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY, 1));
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: true, credentials: true }));

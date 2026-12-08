@@ -114,4 +114,16 @@ describe('API Gateway smoke tests', () => {
     assert.equal(body.userId, 'u-123');
     assert.equal(body.userRole, 'CUSTOMER');
   });
+
+  it('parseTrustProxy handles false/0, true, positive ints, CIDR strings, and defaults', () => {
+    const { parseTrustProxy } = require('../src/app');
+    assert.equal(parseTrustProxy(undefined, false), false);
+    assert.equal(parseTrustProxy('', 1), 1);
+    assert.equal(parseTrustProxy('false', 1), false);
+    assert.equal(parseTrustProxy('0', 1), false);
+    assert.equal(parseTrustProxy('true', false), true);
+    assert.equal(parseTrustProxy('2', false), 2);
+    assert.equal(parseTrustProxy('loopback', false), 'loopback');
+    assert.equal(parseTrustProxy('10.0.0.0/8', false), '10.0.0.0/8');
+  });
 });
