@@ -8,8 +8,20 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const { getServiceRoutes } = require('./config/services');
 const { stripUntrustedHeaders, createGatewayAuth } = require('./middlewares/gateway-auth.middleware');
 
+function parseTrustProxy(value, defaultValue = false) {
+  if (value === undefined || value === null) return defaultValue;
+  const normalized = String(value).trim();
+  if (!normalized) return defaultValue;
+  const lower = normalized.toLowerCase();
+  if (lower === 'false' || lower === '0') return false;
+  if (lower === 'true') return true;
+  if (/^\d+$/.test(normalized)) return Number(normalized);
+  return normalized;
+}
+
 function createGatewayApp() {
   const app = express();
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY, false));
 
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: true, credentials: true }));
@@ -72,6 +84,7 @@ function createGatewayApp() {
           createProxyMiddleware({
             target: route.target,
             changeOrigin: true,
+            xfwd: true,
             pathRewrite: (path) => `${mountPath}${path === '/' ? '' : path}`,
             on: {
               error: (err, req, res) => {
@@ -106,4 +119,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, createGatewayApp };
+module.exports = { app, createGatewayApp, parseTrustProxy };

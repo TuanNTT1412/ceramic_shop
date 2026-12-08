@@ -31,7 +31,14 @@ before(async () => {
       return res.end(JSON.stringify({ success: false, message: 'Invalid token' }));
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ service: 'mock-identity', path: req.url, spoofed: req.headers['x-user-id'] || null }));
+    res.end(
+      JSON.stringify({
+        service: 'mock-identity',
+        path: req.url,
+        spoofed: req.headers['x-user-id'] || null,
+        forwardedFor: req.headers['x-forwarded-for'] || null,
+      })
+    );
   });
 
   // Mock Order Service: echoes received X-User-* headers
@@ -88,6 +95,7 @@ describe('API Gateway smoke tests', () => {
     assert.equal(body.service, 'mock-identity');
     assert.equal(body.path, '/api/v1/auth/ping');
     assert.equal(body.spoofed, null);
+    assert.ok(body.forwardedFor, 'expected x-forwarded-for header to be propagated');
   });
 
   it('Protected /api/v1/orders rejects unauthenticated request with 401', async () => {
@@ -105,5 +113,17 @@ describe('API Gateway smoke tests', () => {
     assert.equal(body.path, '/api/v1/orders');
     assert.equal(body.userId, 'u-123');
     assert.equal(body.userRole, 'CUSTOMER');
+  });
+
+  it('parseTrustProxy handles false/0, true, positive ints, CIDR strings, and defaults', () => {
+    const { parseTrustProxy } = require('../src/app');
+    assert.equal(parseTrustProxy(undefined, false), false);
+    assert.equal(parseTrustProxy('', 1), 1);
+    assert.equal(parseTrustProxy('false', 1), false);
+    assert.equal(parseTrustProxy('0', 1), false);
+    assert.equal(parseTrustProxy('true', false), true);
+    assert.equal(parseTrustProxy('2', false), 2);
+    assert.equal(parseTrustProxy('loopback', false), 'loopback');
+    assert.equal(parseTrustProxy('10.0.0.0/8', false), '10.0.0.0/8');
   });
 });
