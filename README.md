@@ -13,7 +13,7 @@ ceramic_shop/
 │   ├── catalog-service/          # 2. Catalog (port 5002, catalog_db)
 │   ├── return-service/           # 3. Return (port 5003, return_db) — ĐÃ TRIỂN KHAI
 │   ├── ceramic-assistant/        # 4. Ceramic Assistant (port 8019, Neo4j)
-│   ├── policy-service/           # 5. Policy (port 5005, policy_db)
+│   ├── policy-service/           # 5. Policy (port 5005, policy_db) — ĐÃ TRIỂN KHAI
 │   ├── order-service/            # 6. Order (port 5006, order_db)
 │   ├── cart-service/             # 7. Cart (port 5007, cart_db)
 │   ├── payment-service/          # 8. Payment (port 5008, payment_db) — ĐÃ TRIỂN KHAI
@@ -56,14 +56,23 @@ Tạo trước các database bằng `infra/postgres/init-dbs.sql`, sau đó cấ
    npx prisma db push
    npm run dev
    ```
-4. **API Gateway (`:5000`):**
+4. **Policy Service (`:5005`, `policy_db`):**
+   ```bash
+   cd services/policy-service
+   cp .env.example .env
+   npm install
+   npx prisma migrate deploy
+   npm run seed
+   npm run dev
+   ```
+5. **API Gateway (`:5000`):**
    ```bash
    cd api-gateway
    cp .env.example .env
    npm install
    npm run dev
    ```
-5. **Frontend (`:5173`):**
+6. **Frontend (`:5173`):**
    ```bash
    cd frontend
    npm install
@@ -71,8 +80,8 @@ Tạo trước các database bằng `infra/postgres/init-dbs.sql`, sau đó cấ
    ```
 
 ### Chạy kiểm thử (Tests)
-* **Smoke tests (không cần DB)**: chạy `npm test` tại `api-gateway/`, `services/identity-service/`, `services/payment-service/`, `services/return-service/`.
-* **Integration tests (PostgreSQL thật)**: chạy `npm run test:integration` tại `services/identity-service/`, `services/payment-service/`, `services/return-service/`.
+* **Smoke tests (không cần DB)**: chạy `npm test` tại `api-gateway/`, `services/identity-service/`, `services/payment-service/`, `services/return-service/`, `services/policy-service/`.
+* **Integration tests (PostgreSQL thật)**: chạy `npm run test:integration` tại `services/identity-service/`, `services/payment-service/`, `services/return-service/`, `services/policy-service/`.
 
 ---
 
