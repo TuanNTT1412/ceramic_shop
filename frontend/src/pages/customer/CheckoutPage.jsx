@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useCart, useToast } from "../../context";
 import { orderApi, paymentApi, userApi } from "../../api";
@@ -34,6 +34,27 @@ export const CheckoutPage = () => {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const checkoutAttempts = useRef(new Map());
+  const checkoutAttemptKey = (ids) =>
+    `cart_checkout_attempt:${user?.id || user?.userId || "current"}:${[...ids].sort().join(",")}`;
+
+  function getCheckoutRequestId(ids) {
+    const key = checkoutAttemptKey(ids);
+    if (checkoutAttempts.current.has(key)) return checkoutAttempts.current.get(key);
+
+    let prior;
+    try { prior = sessionStorage.getItem(key); } catch { /* storage unavailable */ }
+    const requestId = prior || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    checkoutAttempts.current.set(key, requestId);
+    try { sessionStorage.setItem(key, requestId); } catch { /* storage unavailable */ }
+    return requestId;
+  }
+
+  function clearCheckoutRequestId(ids) {
+    const key = checkoutAttemptKey(ids);
+    checkoutAttempts.current.delete(key);
+    try { sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
+  }
 
   // Danh sách sản phẩm thực tế trong giỏ (hỗ trợ cả rawItems lẫn cartState.items)
   const cartItemsList = rawItems || cartState?.items || [];
@@ -352,7 +373,8 @@ export const CheckoutPage = () => {
           return;
         }
 
-        const res = await orderApi.createOrder(orderPayload);
+        const res = await orderApi.createOrder(orderPayload, getCheckoutRequestId(orderedIds));
+        clearCheckoutRequestId(orderedIds);
         const createdRaw = res?.data?.order || res?.data || res;
         const orderData = {
           ...createdRaw,
@@ -426,6 +448,7 @@ export const CheckoutPage = () => {
       window.scrollTo({ top: 0, behavior: "smooth" });
       toast.success("Đặt tác phẩm gốm sứ nghệ thuật thành công!");
     } catch (err) {
+      if ([400, 404, 409, 422].includes(err?.response?.status)) clearCheckoutRequestId(orderedIds);
       toast.error(
         err?.response?.data?.message ||
           "Có lỗi xảy ra khi tạo đơn hàng, vui lòng thử lại.",

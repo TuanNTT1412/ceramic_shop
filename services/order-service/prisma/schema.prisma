@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeliveryType {
+  PICKUP
+  SHIPPING
+}
+
+enum PaymentMethod {
+  COD
+  PAYOS // Legacy orders only
+  VNPAY
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPING
+  READY_FOR_PICKUP
+  COMPLETED
+  CANCELED
+}
+
+enum ShippingProvider {
+  GHTK
+  VTP
+  VNPOST
+  AHAMOVE
+}
+
+model Order {
+  id         String @id @default(uuid())
+  orderCode  String @unique
+  customerId String
+
+  // Snapshot thông tin nhận hàng
+  receiverName    String
+  receiverPhone   String
+  deliveryType    DeliveryType
+  deliveryAddress String? // Null nếu là PICKUP
+
+  // Thông tin tiền tệ
+  shippingFee Int @default(0)
+  totalAmount Int
+
+  // Thanh toán & Trạng thái
+  paymentMethod    PaymentMethod
+  paymentStatus    PaymentStatus @default(UNPAID)
+  paidAt           DateTime?
+  paymentExpiresAt DateTime? // VNPay order deadline: createdAt + 30 minutes
+  orderStatus      OrderStatus   @default(PENDING)
+
+  // Vận chuyển (Nhân viên thao tác)
+  shippingProvider ShippingProvider? // Null nếu là PICKUP
+  trackingCode     String? // Mã bill nhân viên nhập tay
+  cancelReason     String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  shippedAt   DateTime? // Thời điểm bàn giao bưu tá xuất kho
+  completedAt DateTime? // Thời điểm giao thành công hoặc khách nhận tại quầy
+  canceledAt  DateTime? // Thời điểm hủy đơn
+
+  orderDetails          OrderDetail[]
+  checkoutClaimId       String?       @unique
+  cartFinalizedAt       DateTime?
+  cartRetryAt           DateTime?
+  paidTransactionId     String?       @unique
+  paymentRequiresReview Boolean       @default(false)
+
+  @@index([paymentMethod, paymentStatus, paymentExpiresAt], map: "Order_payment_expiry_idx")
+  @@index([cartFinalizedAt, cartRetryAt])
+}
+
+model OrderDetail {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Liên kết về bảng Sản phẩm (Khóa lại, không cho phép xóa vĩnh viễn sản phẩm/phân loại nếu đã có đơn)
+  productId String
+  variantId String
+
+  // Dữ liệu Snapshot (Lưu cứng lúc mua để chống thay đổi từ master data)
+  productName    String
+  classification String?
+  unitPrice      Int
+  quantity       Int
+  subTotal       Int
+}
+
+model InventoryStock {
+  variantId      String @id
+  quantity       Int    @default(0)
+  catalogVersion BigInt @default(0)
+  stockVersion   BigInt @default(0)
+}

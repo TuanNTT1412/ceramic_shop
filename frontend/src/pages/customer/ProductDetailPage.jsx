@@ -69,6 +69,18 @@ const formatProductDetail = (p) => {
   };
 };
 
+const getExternalArUrl = (product) => {
+  if (!product?.webarUrl) return null;
+  try {
+    const url = new URL(product.webarUrl);
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    url.searchParams.set('productId', product.id);
+    return url.href;
+  } catch {
+    return null;
+  }
+};
+
 const formatProductReviews = (response) => {
   const fetchedList = response?.data?.data?.reviews || response?.data?.reviews || [];
   if (!Array.isArray(fetchedList)) return [];
@@ -159,6 +171,8 @@ const ProductDetailContent = ({ id, variantId }) => {
   // Tính năng xem 3D 360° & WebAR ướm thử vào phòng
   const [is3DModalOpen, setIs3DModalOpen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const externalArUrl = getExternalArUrl(product);
+  const arPath = `/ar/${encodeURIComponent(product?.id || id)}`;
 
   useEffect(() => {
     const checkMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -1289,17 +1303,17 @@ const ProductDetailContent = ({ id, variantId }) => {
                 </h4>
               </div>
               <p className="text-xs text-[#605850] dark:text-[#FAF3EA] leading-relaxed mb-4">
-                Chiếu trực tiếp tác phẩm này lên mặt bàn trà hoặc sàn nhà thật đúng tỉ lệ 1:1 qua camera.
+                Đặt thử mô hình lên bàn hoặc sàn nhà qua camera.
               </p>
 
               {/* LOGIC PHÂN BIỆT THIẾT BỊ: */}
               {isMobileDevice ? (
-                /* TRƯỜNG HỢP 1: NẾU ĐANG TRÊN ĐIỆN THOẠI -> ĐIỀU HƯỚNG NỘI BỘ SANG TRANG AR */
                 <button
                   type="button"
                   onClick={() => {
                     setIs3DModalOpen(false);
-                    navigate(`/ar/${product?.id}`);
+                    if (externalArUrl) window.location.assign(externalArUrl);
+                    else navigate(arPath);
                   }}
                   className="w-full py-3.5 px-4 rounded-xl bg-[#c2652a] hover:bg-[#aa541e] text-white text-xs font-semibold tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                 >
@@ -1308,22 +1322,13 @@ const ProductDetailContent = ({ id, variantId }) => {
               ) : (
                 /* TRƯỜNG HỢP 2: NẾU ĐANG TRÊN MÁY TÍNH -> HIỆN MÃ QR CODE */
                 <div className="flex flex-col items-center p-4 bg-white dark:bg-[var(--dark-bg-card)] rounded-xl border border-[#e6e0d6] dark:border-[var(--dark-border)] shadow-2xs">
-                  {(() => {
-                    const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-                    const qrTargetUrl =
-                      isLocalHost && product?.webarUrl
-                        ? `${product.webarUrl}?productId=${product?.id}`
-                        : `${window.location.origin}/ar/${product?.id}`;
-                    return (
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                          qrTargetUrl
-                        )}`}
-                        alt="Mã QR xem AR"
-                        className="w-36 h-36 bg-white p-1 object-contain mb-3 rounded-none"
-                      />
-                    );
-                  })()}
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
+                      externalArUrl || new URL(arPath, window.location.origin).href
+                    )}`}
+                    alt="Mã QR xem AR"
+                    className="w-36 h-36 bg-white p-1 object-contain mb-3 rounded-none"
+                  />
                   <p className="text-[11px] text-center text-[#78706a] dark:text-[#FAF3EA] leading-tight">
                     Dùng camera điện thoại quét mã này để bật camera chiếu vào nhà bạn.
                   </p>
@@ -1337,7 +1342,7 @@ const ProductDetailContent = ({ id, variantId }) => {
               <span className="font-medium text-[#3a302a] dark:text-[#FAF3EA]">
                 {product?.dimensions
                   ? `Cao ${product.dimensions.height}cm × Rộng ${product.dimensions.width}cm`
-                  : 'Cao 30.5cm × Rộng 18cm'}
+                  : 'Chưa khai báo kích thước'}
               </span>
             </div>
           </div>
