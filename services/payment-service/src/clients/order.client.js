@@ -70,14 +70,14 @@ async function markOrderPaid(orderId, body) {
       order: payload?.data || null,
     };
   }
-  if (!res.ok) {
+  if (!res.ok || payload?.success !== true || payload.data?.id !== orderId || payload.data.paymentStatus !== 'PAID') {
     throw paymentError(503, 'ORDER_SYNC_FAILED', payload?.message || 'Đồng bộ thanh toán sang Order Service thất bại.', '99');
   }
 
   return {
     synced: true,
     conflict: false,
-    order: payload?.data || null,
+    order: payload.data,
   };
 }
 

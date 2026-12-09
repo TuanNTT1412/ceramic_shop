@@ -30,7 +30,9 @@ function requiresReview(order, attempts, now = new Date()) {
     order.orderStatus === 'CANCELED' && attempts.some((attempt) => !isConfirmedNonpayment(attempt));
   const multiplePending = attempts.filter((attempt) => attempt.status === PENDING).length > 1;
   return Boolean(
-    risky ||
+    order.paymentRequiresReview ||
+      order.requiresReview ||
+      risky ||
       multiplePending ||
       expiredUnresolved ||
       canceledUnresolved ||

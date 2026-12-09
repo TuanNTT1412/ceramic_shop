@@ -48,7 +48,7 @@ function startVnpayExpiryWorker() {
       const result = await processExpiredOrders({ cursor });
       cursor = result.nextCursor;
       if (result.scanned) {
-        logger.info(`VNPay expiry: scanned=${result.scanned} canceled=${result.canceled} skipped=${result.skipped} failed=${result.failed}`);
+        logger.info(`VNPay expiry: scanned=${result.scanned} canceled=${result.canceled} recovered=${result.recovered} skipped=${result.skipped} failed=${result.failed}`);
       }
     } catch (error) {
       logger.error(`VNPay expiry batch failed: ${formatWorkerError(error)}`);

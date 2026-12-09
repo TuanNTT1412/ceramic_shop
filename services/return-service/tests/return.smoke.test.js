@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 process.env.NODE_ENV = 'test';
 process.env.INTERNAL_SERVICE_KEY = 'return-smoke-key';
 
+const prisma = { refund: { aggregate: () => { throw new Error('Unexpected database query'); } } };
+const databaseModule = require.resolve('../src/config/db');
+require.cache[databaseModule] = { id: databaseModule, filename: databaseModule, loaded: true, exports: prisma };
 const app = require('../src/app');
 
 let server;
@@ -57,5 +60,27 @@ describe('Return Service smoke tests', () => {
   it('GET /internal/returns/by-order/:orderId rejects missing internal key with 401', async () => {
     const res = await fetch(`${baseUrl}/internal/returns/by-order/00000000-0000-0000-0000-000000000001`);
     assert.equal(res.status, 401);
+  });
+
+  it('GET /internal/returns/stats checks access and aggregates booked refunds since the requested time', async t => {
+    const path = `${baseUrl}/internal/returns/stats`;
+    const since = '2024-12-01T00:00:00.000Z';
+    const headers = { 'X-Internal-Service-Key': process.env.INTERNAL_SERVICE_KEY };
+    let sum = 250000;
+    const aggregate = t.mock.method(prisma.refund, 'aggregate', async ({ where, _sum }) => {
+      assert.deepEqual(where, { createdAt: { gte: new Date(since) } });
+      assert.deepEqual(_sum, { refundAmount: true });
+      return { _sum: { refundAmount: sum } };
+    });
+    assert.equal((await fetch(path + '?since=' + since)).status, 401);
+    assert.equal((await fetch(path, { headers })).status, 400);
+    assert.equal((await fetch(path + '?since=bad', { headers })).status, 400);
+    assert.equal(aggregate.mock.callCount(), 0);
+    for (const expected of [250000, 0]) {
+      const response = await fetch(path + '?since=' + since, { headers });
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).data, { refundThisWeek: expected });
+      sum = null;
+    }
   });
 });
