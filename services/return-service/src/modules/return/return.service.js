@@ -95,7 +95,7 @@ async function getEligibleItemsForReturn(customerId) {
 async function initiateReturn(customerId, data) {
   const { orderId, orderDetailId, reason, customerNote } = data;
 
-  const ctx = await orderClient.getOrderDetailReturnContext(orderDetailId, customerId);
+  const ctx = await orderClient.getOrderDetailReturnContext(orderDetailId, customerId, RETURN_WINDOW_DAYS);
   if (!ctx || ctx.orderId !== orderId || (customerId && ctx.customerId !== customerId)) {
     throw httpError(404, 'Đơn hàng không tồn tại hoặc không thuộc về bạn');
   }

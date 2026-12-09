@@ -46,9 +46,11 @@ async function getEligibleOrdersForReturn(customerId, windowDays) {
   return Array.isArray(data) ? data : [];
 }
 
-async function getOrderDetailReturnContext(orderDetailId, customerId) {
-  const qs = customerId ? `?customerId=${encodeURIComponent(String(customerId))}` : '';
-  return fetchOrderJson(`/internal/orders/details/${encodeURIComponent(orderDetailId)}/return-context${qs}`);
+async function getOrderDetailReturnContext(orderDetailId, customerId, windowDays) {
+  const qs = new URLSearchParams();
+  if (customerId) qs.set('customerId', String(customerId));
+  if (windowDays !== undefined) qs.set('windowDays', String(windowDays));
+  return fetchOrderJson(`/internal/orders/details/${encodeURIComponent(orderDetailId)}/return-context?${qs.toString()}`);
 }
 
 async function getOrderByCode(orderCode) {

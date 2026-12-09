@@ -5,6 +5,8 @@ const validate = require('../../middlewares/validate.middleware');
 const { requireInternalKey } = require('../../middlewares/internal.middleware');
 const { applyPaymentResult, getSoldQuantity } = require('./order.service');
 const { orderError } = require('./order.persistence');
+const { getPaymentContext, syncOrderPayment } = require('./order-payment');
+const { getEligibleReturns, getReturnContext, getReturnOrderByCode } = require('./order-return');
 
 const router = Router();
 router.use(requireInternalKey);
@@ -41,6 +43,52 @@ router.get('/orders/details/:id/review-context', async (req, res) => {
   if (!detail) throw orderError(404, 'Không tìm thấy dòng chi tiết đơn hàng');
   const { order, ...product } = detail;
   res.json({ success: true, data: { ...product, ...order } });
+});
+
+const returnQuery = z.object({
+  customerId: z.string().trim().min(1).max(128),
+  windowDays: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().positive()).default(7),
+}).strict();
+
+function readReturnQuery(query) {
+  const parsed = returnQuery.safeParse(query);
+  if (!parsed.success) throw orderError(400, 'Tham số tra cứu đổi trả không hợp lệ');
+  return parsed.data;
+}
+
+router.get('/orders/eligible-for-return', async (req, res) => {
+  const { customerId, windowDays } = readReturnQuery(req.query);
+  res.json({ success: true, data: await getEligibleReturns(customerId, windowDays) });
+});
+
+router.get('/orders/details/:orderDetailId/return-context', async (req, res) => {
+  const { customerId, windowDays } = readReturnQuery(req.query);
+  res.json({ success: true, data: await getReturnContext(req.params.orderDetailId, customerId, windowDays) });
+});
+
+router.get('/orders/by-code/:orderCode', async (req, res) => {
+  res.json({ success: true, data: await getReturnOrderByCode(req.params.orderCode) });
+});
+
+router.get('/orders/:id/payment-context', async (req, res) => {
+  res.json({ success: true, data: await getPaymentContext(req.params.id) });
+});
+
+const vnpayDate = z.iso.datetime({ offset: true });
+router.patch('/orders/:id/payment-status', validate(z.strictObject({
+  paymentStatus: z.literal('PAID'),
+  transactionReference: z.string().regex(/^[A-Za-z0-9]{1,100}$/),
+  paidAt: vnpayDate,
+  attemptCreatedAt: vnpayDate,
+  attemptExpiresAt: vnpayDate,
+}).refine(body => Date.parse(body.attemptExpiresAt) > Date.parse(body.attemptCreatedAt), {
+  message: 'Thời hạn giao dịch phải sau thời điểm tạo giao dịch',
+})), async (req, res) => {
+  const { conflict, data } = await syncOrderPayment(req.params.id, req.body);
+  if (conflict) {
+    return res.status(409).json({ success: false, code: 'PAYMENT_REQUIRES_REVIEW', message: 'Cần đối soát thanh toán VNPay', data });
+  }
+  res.json({ success: true, data });
 });
 
 router.get('/orders/:id', async (req, res) => {

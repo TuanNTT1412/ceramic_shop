@@ -40,15 +40,16 @@ async function startCheckout(customerId, orderId, ipAddress) {
     throw paymentError(409, 'ORDER_NOT_PAYABLE', 'Đơn hàng không thể thanh toán qua VNPay.');
   }
 
-  const createdAt = new Date();
   const orderExpiresAt = new Date(order.paymentExpiresAt);
-  // The gateway timestamps have second precision.
-  if (formatDate(orderExpiresAt) <= formatDate(createdAt)) {
-    throw paymentError(409, 'PAYMENT_EXPIRED', 'Đơn hàng đã hết thời hạn thanh toán.');
-  }
 
   return prisma.$transaction(async (tx) => {
     await lockOrderPayments(tx, orderId);
+
+    // Recheck after waiting for the same lock used by the expiry snapshot.
+    const createdAt = new Date();
+    if (formatDate(orderExpiresAt) <= formatDate(createdAt)) {
+      throw paymentError(409, 'PAYMENT_EXPIRED', 'Đơn hàng đã hết thời hạn thanh toán.');
+    }
 
     const unresolved = await tx.paymentTransaction.findMany({
       where: { orderId, status: { in: [PENDING, 'SUCCEEDED'] } },
@@ -200,16 +201,10 @@ async function settle(params) {
             },
           });
 
-    const paidAt = updated.providerPaidAt ?? new Date();
-    const orderExpiresAt = order.paymentExpiresAt ? new Date(order.paymentExpiresAt) : null;
-    const withinWindow =
-      Boolean(orderExpiresAt) &&
-      paidAt.getTime() >= Math.floor(updated.createdAt.getTime() / 1000) * 1000 &&
-      paidAt <= updated.expiresAt &&
-      paidAt <= orderExpiresAt;
-
-    const needsOrderSync =
-      updated.status === 'SUCCEEDED' && !updated.orderSyncedAt && availableOrder(order) && withinWindow;
+    // updatedAt records the first observation of a successful IPN if VNPay omitted vnp_PayDate.
+    const paidAt = updated.providerPaidAt ?? updated.updatedAt;
+    // Order decides under its row lock whether to accept, replay or flag the capture.
+    const needsOrderSync = updated.status === 'SUCCEEDED' && !updated.orderSyncedAt;
 
     return {
       earlyDuplicate: false,
@@ -328,25 +323,29 @@ async function getOrderPayment(customerId, orderId) {
 }
 
 async function getInternalOrderAttempts(orderId) {
-  return prisma.paymentTransaction.findMany({
-    where: { orderId },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: {
-      id: true,
-      orderId: true,
-      customerId: true,
-      provider: true,
-      reference: true,
-      amount: true,
-      status: true,
-      providerTransactionId: true,
-      providerResponseCode: true,
-      providerTransactionStatus: true,
-      providerPaidAt: true,
-      orderSyncedAt: true,
-      createdAt: true,
-      expiresAt: true,
-    },
+  return prisma.$transaction(async tx => {
+    await lockOrderPayments(tx, orderId);
+    return tx.paymentTransaction.findMany({
+      where: { orderId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        orderId: true,
+        customerId: true,
+        provider: true,
+        reference: true,
+        amount: true,
+        status: true,
+        providerTransactionId: true,
+        providerResponseCode: true,
+        providerTransactionStatus: true,
+        providerPaidAt: true,
+        orderSyncedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        expiresAt: true,
+      },
+    });
   });
 }
 
