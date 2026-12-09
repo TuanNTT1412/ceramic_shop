@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AttributeScope {
+  PRODUCT
+  VARIANT
+}
+
+enum AttributeCardinality {
+  SINGLE
+  MULTIPLE
+}
+
+enum OutboxAggregateType {
+  PRODUCT
+}
+
+enum OutboxEventType {
+  PRODUCT_CHANGED
+  PRODUCT_REMOVED
+
+  INVENTORY_SYNC_REQUESTED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  DEAD
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  categoryId   String
+  category     Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  isActive     Boolean  @default(true) // true = Đang bán, false = Ẩn
+  isReturnable Boolean  @default(false) // true = Hỗ trợ trả hàng & AI, false = Không áp dụng đổi trả
+
+  aiProductCode String? // Mã sản phẩm đối soát chuẩn với AI Server (VD: B1..B22)
+  glbUrl        String? // URL mô hình 3D cho WebAR
+  widthCm       Float? // Chiều rộng thực tế (cm)
+  heightCm      Float? // Chiều cao thực tế (cm)
+  depthCm       Float? // Chiều sâu thực tế (cm)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  variants             ProductVariant[]
+  attributeAssignments ProductAttributeAssignment[]
+}
+
+model ProductVariant {
+  id          String  @id @default(uuid())
+  productId   String
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantName String // VD: "Men rạn - Size L" hoặc "Mặc định"
+  price       Int
+
+  images               VariantImage[]
+  attributeAssignments VariantAttributeAssignment[]
+}
+
+model VariantImage {
+  id           String         @id @default(uuid())
+  variantId    String
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  imageUrl     String
+  isPrimary    Boolean        @default(false)
+  displayOrder Int            @default(0)
+}
+
+model AttributeType {
+  id          String               @id @default(uuid())
+  code        String               @unique
+  displayName String
+  scope       AttributeScope
+  cardinality AttributeCardinality
+  isRequired  Boolean              @default(false)
+  values      AttributeValue[]
+
+  @@unique([id, scope, cardinality])
+}
+
+model AttributeValue {
+  id              String               @id @default(uuid())
+  attributeTypeId String
+  scope           AttributeScope
+  cardinality     AttributeCardinality
+  code            String
+  displayName     String
+  aliases         String[]             @default([])
+  isActive        Boolean              @default(true)
+  domainEntityId  String?
+  domainKgVersion String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  attributeType      AttributeType                @relation(fields: [attributeTypeId, scope, cardinality], references: [id, scope, cardinality], onDelete: Restrict, onUpdate: Restrict, map: "attribute_value_type_fkey")
+  productAssignments ProductAttributeAssignment[]
+  variantAssignments VariantAttributeAssignment[]
+
+  @@unique([attributeTypeId, code])
+  @@unique([id, attributeTypeId, scope, cardinality], map: "attribute_value_identity_key")
+  @@index([attributeTypeId, isActive])
+}
+
+model ProductAttributeAssignment {
+  productId        String
+  attributeValueId String
+  attributeTypeId  String
+  scope            AttributeScope       @default(PRODUCT)
+  cardinality      AttributeCardinality
+  createdAt        DateTime             @default(now())
+
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  value   AttributeValue @relation(fields: [attributeValueId, attributeTypeId, scope, cardinality], references: [id, attributeTypeId, scope, cardinality], onDelete: Restrict, onUpdate: Restrict, map: "product_assignment_value_fkey")
+
+  @@id([productId, attributeValueId])
+  @@index([productId, attributeTypeId])
+  @@index([attributeValueId])
+}
+
+model VariantAttributeAssignment {
+  variantId        String
+  attributeValueId String
+  attributeTypeId  String
+  scope            AttributeScope       @default(VARIANT)
+  cardinality      AttributeCardinality
+  createdAt        DateTime             @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  value   AttributeValue @relation(fields: [attributeValueId, attributeTypeId, scope, cardinality], references: [id, attributeTypeId, scope, cardinality], onDelete: Restrict, onUpdate: Restrict, map: "variant_assignment_value_fkey")
+
+  @@id([variantId, attributeValueId])
+  @@index([variantId, attributeTypeId])
+  @@index([attributeValueId])
+}
+
+model OutboxEvent {
+  id               String              @id @default(uuid())
+  aggregateType    OutboxAggregateType
+  aggregateId      String
+  aggregateVersion BigInt
+  eventType        OutboxEventType
+  payload          Json
+  status           OutboxStatus        @default(PENDING)
+  attempts         Int                 @default(0)
+  nextAttemptAt    DateTime            @default(now())
+  leaseUntil       DateTime?
+  lockToken        String?
+  processedAt      DateTime?
+  lastError        String?             @db.Text
+  createdAt        DateTime            @default(now())
+
+  @@unique([aggregateType, aggregateId, aggregateVersion], map: "outbox_aggregate_version_key")
+  @@index([status, nextAttemptAt])
+  @@index([status, leaseUntil])
+}

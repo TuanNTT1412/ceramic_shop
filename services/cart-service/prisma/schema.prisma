@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Cart {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cartItems CartItem[]
+  claims    CheckoutClaim[]
+}
+
+model CartItem {
+  id              String         @id @default(uuid())
+  cartId          String
+  cart            Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId       String
+  quantity        Int            @default(1)
+  checkoutClaimId String?
+  checkoutClaim   CheckoutClaim? @relation(fields: [checkoutClaimId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([cartId, variantId])
+  @@index([checkoutClaimId])
+}
+
+enum CheckoutClaimStatus {
+  OPEN
+  COMMITTED
+  RELEASED
+}
+
+model CheckoutClaim {
+  id         String              @id @default(uuid())
+  cartId     String
+  cart       Cart                @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  requestId  String?
+  selection  Json
+  items      Json
+  status     CheckoutClaimStatus @default(OPEN)
+  orderId    String?             @unique
+  createdAt  DateTime            @default(now())
+  resolvedAt DateTime?
+  cartItems  CartItem[]
+
+  @@unique([cartId, requestId])
+}

@@ -15,8 +15,10 @@ export const orderApi = {
    * Tạo đơn hàng mới
    * @param {{ receiverName, receiverPhone, deliveryType, deliveryAddress?, paymentMethod, items }} data
    */
-  createOrder: (data) => afterInvalidation(
-    afterCatalogChange(client.post('/orders', data)),
+  createOrder: (data, requestId) => afterInvalidation(
+    afterCatalogChange(client.post('/orders', data, {
+      headers: requestId ? { 'Idempotency-Key': requestId } : {},
+    })),
     adminOrdersCache,
     userAddressesCache
   ),

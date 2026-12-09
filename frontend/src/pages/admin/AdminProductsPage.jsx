@@ -337,6 +337,10 @@ export const AdminProductsPage = () => {
   const [variantNameInput, setVariantNameInput] = useState('');
   const [variantPriceInput, setVariantPriceInput] = useState('');
   const [variantStockInput, setVariantStockInput] = useState(0);
+  const [variantInventory, setVariantInventory] = useState(null);
+  const [stockReadError, setStockReadError] = useState('');
+  const [stockReload, setStockReload] = useState(0);
+  const [isSavingStock, setIsSavingStock] = useState(false);
   const [variantImageInput, setVariantImageInput] = useState('');
   const [variantAttrSelection, setVariantAttrSelection] = useState({});
   const [isSavingVariant, setIsSavingVariant] = useState(false);
@@ -687,16 +691,77 @@ export const AdminProductsPage = () => {
     setEditingVariant(variant);
     setVariantNameInput(variant.variantName);
     setVariantPriceInput(variant.price);
-    setVariantStockInput(variant.stockQuantity);
+    setVariantStockInput('');
+    setVariantInventory(null);
+    setStockReadError('');
     setVariantImageInput('');
     setVariantAttrSelection(buildAttributeSelectionMap(variant.attributes));
     if (attrTypesError || variantAttrTypes.length === 0) loadAttributeTypes();
     setIsVariantDrawerOpen(true);
   };
 
+  const editingVariantId = editingVariant?.id;
+  useEffect(() => {
+    if (!isVariantDrawerOpen || !editingVariantId) return;
+
+    const controller = new AbortController();
+    productApi.adminGetVariantStock(editingVariantId, { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setVariantInventory(data);
+        setVariantStockInput(data.quantity);
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          setStockReadError(extractApiErrorMessage(error, 'Không thể tải tồn kho.'));
+        }
+      });
+    return () => controller.abort();
+  }, [editingVariantId, isVariantDrawerOpen, stockReload]);
+
+  const handleSaveVariantStock = async () => {
+    if (!variantInventory || !editingVariantId || isSavingStock || isSavingVariant) return;
+    const quantity = Number(variantStockInput);
+    if (variantStockInput === '' || !Number.isInteger(quantity) || quantity < 0 || quantity > 2_147_483_647) {
+      toast.warning('Vui lòng nhập số lượng tồn hợp lệ.');
+      return;
+    }
+    if (quantity === variantInventory.quantity) return;
+
+    const showStock = (data) => {
+      setVariantInventory(data);
+      setVariantStockInput(data.quantity);
+      setProducts(prev => prev.map(product => product.id !== parentProductForVariant.id ? product : {
+        ...product,
+        variants: product.variants.map(variant => variant.id === editingVariantId
+          ? { ...variant, stockQuantity: data.quantity }
+          : variant),
+      }));
+    };
+
+    setIsSavingStock(true);
+    try {
+      const { data } = await productApi.adminUpdateVariantStock(editingVariantId, {
+        quantity, stockVersion: variantInventory.stockVersion,
+      });
+      showStock(data);
+      toast.success('Đã lưu số tồn kho.');
+    } catch (error) {
+      const payload = error.response?.data;
+      if (error.response?.status === 409 && payload?.code === 'INVENTORY_STALE' && payload.data) {
+        showStock(payload.data);
+        toast.warning(payload.message);
+      } else {
+        toast.error(extractApiErrorMessage(error, 'Không thể lưu tồn kho.'));
+      }
+    } finally {
+      setIsSavingStock(false);
+    }
+  };
+
   const handleSaveVariant = async (e) => {
     e.preventDefault();
-    if (!parentProductForVariant || isSavingVariant) return;
+    if (!parentProductForVariant || isSavingVariant || isSavingStock) return;
     if (!variantNameInput.trim()) {
       toast.warning('Vui lòng nhập tên biến thể.');
       return;
@@ -709,7 +774,7 @@ export const AdminProductsPage = () => {
     const payload = {
       variantName: variantNameInput.trim(),
       price: Number(variantPriceInput),
-      stockQuantity: Number(variantStockInput),
+      ...(!editingVariant ? { stockQuantity: Number(variantStockInput) } : {}),
     };
     if (!attrTypesError) {
       const attributes = buildAttributesPayload({
@@ -731,10 +796,14 @@ export const AdminProductsPage = () => {
       const saved = normalizeVariantFromApi(requireSavedRecord(result, editingVariant?.id));
       setProducts(prev => prev.map(p => p.id !== parentProductForVariant.id ? p : {
         ...p,
-        variants: editingVariant ? p.variants.map(v => v.id === saved.id ? saved : v) : [...p.variants, saved],
+        variants: editingVariant
+          ? p.variants.map(v => v.id === saved.id ? { ...saved, stockQuantity: v.stockQuantity } : v)
+          : [...p.variants, saved],
       }));
       toast.success(editingVariant ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.');
-      setIsVariantDrawerOpen(false);
+      const hasUnsavedStock = editingVariant && variantInventory &&
+        Number(variantStockInput) !== variantInventory.quantity;
+      if (!hasUnsavedStock) setIsVariantDrawerOpen(false);
     } catch (err) {
       toast.error(extractApiErrorMessage(err, 'Không thể lưu biến thể.'));
     } finally {
@@ -1619,6 +1688,7 @@ export const AdminProductsPage = () => {
               </div>
               <button
                 type="button"
+                disabled={isSavingStock}
                 onClick={() => setIsVariantDrawerOpen(false)}
                 className="text-on-surface-variant hover:text-on-surface cursor-pointer shrink-0 ml-3"
               >
@@ -1660,15 +1730,51 @@ export const AdminProductsPage = () => {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-on-surface mb-1.5 font-body">
-                        Tồn kho thực tế
+                        Tồn kho khả dụng
                       </label>
                       <input
                         type="number"
-                        min={0}
+                        min={editingVariant ? undefined : 0}
+                        step={editingVariant ? 'any' : 1}
+                        max={editingVariant ? undefined : 2_147_483_647}
+                        disabled={Boolean(editingVariant && (!variantInventory || isSavingStock))}
                         value={variantStockInput}
                         onChange={(e) => setVariantStockInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (editingVariant && e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveVariantStock();
+                          }
+                        }}
                         className="w-full px-3.5 py-2.5 bg-surface-container-low/70 border border-outline-variant/60 rounded-md text-sm text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:border-primary font-body font-semibold transition-colors"
                       />
+                      {editingVariant && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                          {variantInventory ? (
+                            <button
+                              type="button"
+                              disabled={isSavingStock || isSavingVariant || Number(variantStockInput) === variantInventory.quantity}
+                              onClick={handleSaveVariantStock}
+                              className="rounded-md border border-outline-variant px-3 py-1.5 font-medium text-primary disabled:opacity-50"
+                            >
+                              {isSavingStock ? 'Đang lưu tồn…' : 'Lưu tồn kho'}
+                            </button>
+                          ) : stockReadError ? (
+                            <>
+                              <span role="status" className="text-error">{stockReadError}</span>
+                              <button
+                                type="button"
+                                onClick={() => { setStockReadError(''); setStockReload(value => value + 1); }}
+                                className="font-medium text-primary"
+                              >
+                                Tải lại tồn kho
+                              </button>
+                            </>
+                          ) : (
+                            <span role="status" className="text-on-surface-variant">Đang tải tồn kho…</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1724,7 +1830,7 @@ export const AdminProductsPage = () => {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-outline-variant/30">
                 <button
                   type="button"
-                  disabled={isSavingVariant}
+                  disabled={isSavingVariant || isSavingStock}
                   onClick={() => setIsVariantDrawerOpen(false)}
                   className="px-4 py-2 rounded-md bg-surface-container-low border border-outline-variant/40 text-on-surface-variant hover:bg-surface-container text-xs font-semibold font-label cursor-pointer disabled:opacity-50"
                 >
@@ -1732,10 +1838,10 @@ export const AdminProductsPage = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSavingVariant}
+                  disabled={isSavingVariant || isSavingStock}
                   className="px-5 py-2 rounded-md bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold font-label shadow-sm hover:shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {isSavingVariant ? 'Đang lưu...' : editingVariant ? 'Lưu' : 'Tạo mới'}
+                  {isSavingVariant ? 'Đang lưu...' : editingVariant ? 'Lưu thông tin biến thể' : 'Tạo mới'}
                 </button>
               </div>
             </form>

@@ -48,6 +48,10 @@ export const productApi = {
   // Biến thể (Variants)
   adminCreateVariant: (productId, data) => afterCatalogChange(client.post(`/products/${productId}/variants`, data)),
   adminUpdateVariant: (variantId, data) => afterCatalogChange(client.patch(`/products/variants/${variantId}`, data)),
+  adminGetVariantStock: (variantId, config) => client.get(`/orders/admin/inventory/${variantId}`, config),
+  adminUpdateVariantStock: (variantId, data) => afterCatalogChange(
+    client.patch(`/orders/admin/inventory/${variantId}`, data)
+  ),
 
   // Hình ảnh biến thể
   adminCreateImage: (variantId, data) => afterCatalogChange(client.post(`/products/variants/${variantId}/images`, data)),

@@ -1,0 +1,65 @@
+const { once } = require('node:events');
+const { createServer } = require('node:http');
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { createProductSchema, updateProductSchema } = require('../src/modules/product/product.validation');
+
+process.env.NODE_ENV = 'test';
+const app = require('../src/app');
+
+test('Catalog accepts optional HTTP(S) model URLs on create and update', () => {
+  const glbUrl = 'https://example.test/model.glb?token=fixture';
+  const product = createProductSchema.parse({
+    name: 'Fixture',
+    categoryId: '1de6c601-5d47-451e-a75e-c8cea766a5bf',
+    glbUrl,
+    initialVariant: {
+      variantName: 'Default', price: 10000, stockQuantity: 1,
+      initialImage: { imageUrl: 'https://example.test/model.jpg' },
+    },
+  });
+  assert.equal(product.glbUrl, glbUrl);
+  assert.equal(updateProductSchema.parse({ glbUrl }).glbUrl, glbUrl);
+  assert.equal(updateProductSchema.parse({ glbUrl: null }).glbUrl, null);
+  assert.equal(updateProductSchema.safeParse({ glbUrl: 'file:///model.glb' }).success, false);
+});
+
+test('Catalog exposes health, protects admin writes and forwards nested review requests', async (t) => {
+  const reviewServer = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const part of req) chunks.push(part);
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/internal/auth/verify') {
+      return res.end(JSON.stringify({ success: true, data: { user: { userId: 'staff', role: 'STAFF' } } }));
+    }
+    res.end(JSON.stringify({ url: req.url, body: JSON.parse(Buffer.concat(chunks)) }));
+  }).listen(0, '127.0.0.1');
+  await once(reviewServer, 'listening');
+  t.after(() => reviewServer.close());
+  process.env.REVIEW_SERVICE_URL = `http://127.0.0.1:${reviewServer.address().port}`;
+  process.env.IDENTITY_SERVICE_URL = process.env.REVIEW_SERVICE_URL;
+
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const health = await fetch(url + '/health');
+  assert.equal((await health.json()).service, 'catalog-service');
+  assert.equal((await fetch(url + '/api/v1/products/admin', {
+    headers: { 'X-User-Role': 'ADMIN' },
+  })).status, 401);
+  assert.equal((await fetch(url + '/api/v1/products/variants/test-id', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fixture-staff' },
+    body: JSON.stringify({ stockQuantity: 7 }),
+  })).status, 400);
+  const response = await fetch(url + '/api/v1/products/test-id/reviews?page=2', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rating: 5 }),
+  });
+  assert.deepEqual(await response.json(), {
+    url: '/api/v1/products/test-id/reviews?page=2',
+    body: { rating: 5 },
+  });
+});
