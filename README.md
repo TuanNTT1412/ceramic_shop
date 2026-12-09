@@ -1,6 +1,6 @@
 # Ceramic Shop — Microservices Platform (Hữu Nhật Ceramics)
 
-Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **10 Domain Microservices (`services/`)** tách từ `ceramic_shop_server` (chạy trực tiếp bằng Node.js/Python local, chưa dùng Docker).
+Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **8 service đã triển khai trong mã nguồn (`services/`)** tách từ `ceramic_shop_server`. Sơ đồ bên dưới gồm cả các service theo quy hoạch.
 
 ## Cấu trúc thư mục & Quy hoạch cổng
 
@@ -10,14 +10,14 @@ ceramic_shop/
 ├── api-gateway/                  # Edge Reverse Proxy + Auth tập trung (port 5000) — ĐÃ TRIỂN KHAI
 ├── services/                     # 10 Domain Microservices
 │   ├── identity-service/         # 1. Identity (port 5001, identity_db) — ĐÃ TRIỂN KHAI
-│   ├── catalog-service/          # 2. Catalog (port 5002, catalog_db)
+│   ├── catalog-service/          # 2. Catalog (port 5002, catalog_db) — ĐÃ TRIỂN KHAI
 │   ├── return-service/           # 3. Return (port 5003, return_db) — ĐÃ TRIỂN KHAI
 │   ├── ceramic-assistant/        # 4. Ceramic Assistant (port 8019, Neo4j)
 │   ├── policy-service/           # 5. Policy (port 5005, policy_db) — ĐÃ TRIỂN KHAI
-│   ├── order-service/            # 6. Order (port 5006, order_db)
-│   ├── cart-service/             # 7. Cart (port 5007, cart_db)
+│   ├── order-service/            # 6. Order (port 5006, order_db) — ĐÃ TRIỂN KHAI
+│   ├── cart-service/             # 7. Cart (port 5007, cart_db) — ĐÃ TRIỂN KHAI
 │   ├── payment-service/          # 8. Payment (port 5008, payment_db) — ĐÃ TRIỂN KHAI
-│   ├── review-service/           # 9. Review (port 5009, review_db)
+│   ├── review-service/           # 9. Review (port 5009, review_db) — ĐÃ TRIỂN KHAI
 │   └── notification-service/     # 10. Notification (port 5010, notification_db)
 └── infra/postgres/init-dbs.sql   # Script tạo các database PostgreSQL riêng
 ```
@@ -30,49 +30,43 @@ ceramic_shop/
 
 ## Chạy cục bộ (Local Dev)
 
-Tạo trước các database bằng `infra/postgres/init-dbs.sql`, sau đó cấu hình `.env` từ `.env.example` (đồng bộ cùng một `INTERNAL_SERVICE_KEY` giữa Gateway và toàn bộ services):
+### Khởi tạo database theo service
 
-1. **Identity Service (`:5001`, `identity_db`):**
-   ```bash
-   cd services/identity-service
-   cp .env.example .env
-   npm install
-   npx prisma db push
-   npm run dev
-   ```
-2. **Payment Service (`:5008`, `payment_db`):**
-   ```bash
-   cd services/payment-service
-   cp .env.example .env
-   npm install
-   npx prisma db push
-   npm run dev
-   ```
-3. **Return Service (`:5003`, `return_db`):**
-   ```bash
-   cd services/return-service
-   cp .env.example .env
-   npm install
-   npx prisma db push
-   npm run dev
-   ```
-4. **Policy Service (`:5005`, `policy_db`):**
-   ```bash
-   cd services/policy-service
-   cp .env.example .env
-   npm install
-   npx prisma migrate deploy
-   npm run seed
-   npm run dev
-   ```
-5. **API Gateway (`:5000`):**
+Tạo một database PostgreSQL rỗng cho mỗi service. `infra/postgres/init-dbs.sql` là danh sách tạo database cho môi trường local. Với Neon Project mới, tạo các database riêng theo bảng và dùng đường dẫn kết nối trực tiếp đến đúng database khi chạy migration.
+
+| Service trong `services/` | Database | Cổng mặc định |
+| --- | --- | --- |
+| `identity-service` | `identity_db` | 5001 |
+| `catalog-service` | `catalog_db` | 5002 |
+| `return-service` | `return_db` | 5003 |
+| `policy-service` | `policy_db` | 5005 |
+| `order-service` | `order_db` | 5006 |
+| `cart-service` | `cart_db` | 5007 |
+| `payment-service` | `payment_db` | 5008 |
+| `review-service` | `review_db` | 5009 |
+
+Trong thư mục của từng service, sao chép `.env.example` thành `.env`. Điền `DATABASE_URL` của riêng service, các URL phụ thuộc và cùng một `INTERNAL_SERVICE_KEY` với Gateway. Sau đó chạy các lệnh sau.
+
+```bash
+npm ci
+npx prisma migrate deploy
+npm run dev
+```
+
+`npm run prisma:deploy` gọi cùng lệnh migration. Lệnh này áp dụng các tệp SQL đã lưu trong repo, gồm các `CHECK`, chỉ mục có điều kiện, sequence và hàm Outbox của từng service. Với database đã tạo bằng `db push`, cần đối chiếu schema và SQL tùy chỉnh rồi lập baseline riêng trước khi áp dụng lịch sử migration. Hướng dẫn trên dành cho database rỗng.
+
+Policy có lệnh `npm run seed` tùy chọn cho môi trường cần chính sách mẫu. Nếu chuẩn bị nạp dữ liệu từ monolith, bỏ qua seed để giữ ID, nội dung nháp và bản công bố từ nguồn.
+
+### Chạy Gateway và Frontend
+
+1. **API Gateway (`:5000`)**
    ```bash
    cd api-gateway
    cp .env.example .env
    npm install
    npm run dev
    ```
-6. **Frontend (`:5173`):**
+2. **Frontend (`:5173`)**
    ```bash
    cd frontend
    npm install
@@ -80,8 +74,8 @@ Tạo trước các database bằng `infra/postgres/init-dbs.sql`, sau đó cấ
    ```
 
 ### Chạy kiểm thử (Tests)
-* **Smoke tests (không cần DB)**: chạy `npm test` tại `api-gateway/`, `services/identity-service/`, `services/payment-service/`, `services/return-service/`, `services/policy-service/`.
-* **Integration tests (PostgreSQL thật)**: chạy `npm run test:integration` tại `services/identity-service/`, `services/payment-service/`, `services/return-service/`, `services/policy-service/`.
+* **Smoke tests (không cần DB)**. Chạy `npm test` tại `api-gateway/` và từng service trong bảng.
+* **Integration tests (PostgreSQL)**. Identity, Payment, Return và Policy có `npm run test:integration`. Chỉ cấu hình database kiểm thử cô lập đã áp dụng migration. Policy yêu cầu `TEST_DATABASE_URL` riêng.
 
 ---
 

@@ -9,9 +9,8 @@
     "start": "node src/app.js",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate deploy",
+    "prisma:deploy": "prisma migrate deploy",
     "prisma:migrate:dev": "prisma migrate dev",
-    "prisma:push": "prisma db push",
     "seed": "node prisma/seed-store-policies.js",
     "test": "node --test tests/*.smoke.test.js",
     "test:integration": "node --test tests/*.integration.test.js"
