@@ -3,8 +3,9 @@ const prisma = require("../../config/db");
 const logger = require("../../config/logger");
 const { sendEmail } = require("../../clients/notification.client");
 const { orderError, assertDirectCancellation, lockOrder, cancelAndRestoreStock } = require("./order.persistence");
-const { getCustomer, getCustomers, getVariants, getReviews, claimCart, getClaim, updateClaim, saveShippingAddress } = require("../../clients/order-dependencies");
+const { getCustomer, getCustomers, getVariants, getReviews, claimCart, updateClaim, saveShippingAddress } = require("../../clients/order-dependencies");
 const { serviceRequest } = require("../../clients/service-client");
+const { lockCheckout } = require("./order-checkout");
 
 const escapeHtml = (value = "") =>
   String(value)
@@ -229,70 +230,56 @@ async function processCartFinalizations() {
   await Promise.all(orders.map(finalizeCart));
 }
 
-async function lockCheckoutClaim(tx, claimId) {
-  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${claimId}, 0))`;
-}
-
 const createOrder = async (customerId, data, { requestId, authorization } = {}) => {
   if (!["COD", "VNPAY"].includes(data.paymentMethod)) throw orderError(400, "Phương thức thanh toán không hợp lệ.");
-  const claim = await claimCart({
-    customerId,
-    cartItemIds: data.cartItemIds ? [...new Set(data.cartItemIds)] : undefined,
-    requestId,
-  });
-  if (typeof claim?.claimId !== "string" || !Array.isArray(claim.items)) {
-    throw orderError(503, "Phản hồi giữ giỏ hàng không hợp lệ.");
-  }
-
+  let claimId;
   let createdOrder;
   let newlyCreated = false;
-  const findOrder = db => db.order.findUnique({
-    where: { checkoutClaimId: claim.claimId },
-    include: { orderDetails: true },
-  });
   try {
-    const existing = await findOrder(prisma);
-    if (existing) {
-      if (existing.customerId !== customerId) throw orderError(409, "Giỏ hàng đã thuộc một lượt đặt khác.");
-      if (!existing.cartFinalizedAt) await finalizeCart(existing);
-      return publicOrder(existing);
-    }
-    if (!claim.items.length) throw orderError(400, "Giỏ hàng của bạn đang trống");
-    const variants = await getVariants(claim.items.map(item => item.variantId));
-    const variantById = new Map(variants.map(variant => [variant.id, variant]));
-    const orderDetails = claim.items.map(({ variantId, quantity }) => {
-      const variant = variantById.get(variantId);
-      if (!variant?.product?.isActive || !Number.isInteger(quantity) || quantity < 1) {
-        throw orderError(400, "Một số sản phẩm đã chọn không còn khả dụng.");
-      }
-      return {
-        productId: variant.productId,
-        variantId,
-        productName: variant.product.name,
-        classification: variant.variantName,
-        unitPrice: variant.price,
-        quantity,
-        subTotal: variant.price * quantity,
-      };
-    });
-    const shippingFee = data.deliveryType === "SHIPPING" ? 50000 : 0;
-    const totalAmount = orderDetails.reduce((total, item) => total + item.subTotal, shippingFee);
-    const orderCode = "ORD-" + Date.now() + "-" + randomBytes(6).toString("hex");
     const result = await prisma.$transaction(async tx => {
-      await lockCheckoutClaim(tx, claim.claimId);
-      const prior = await findOrder(tx);
+      await lockCheckout(tx, customerId);
+      const claim = await claimCart({
+        customerId,
+        cartItemIds: data.cartItemIds ? [...new Set(data.cartItemIds)] : undefined,
+        requestId,
+      });
+      if (typeof claim?.claimId !== "string" || !Array.isArray(claim.items)) {
+        throw orderError(503, "Phản hồi giữ giỏ hàng không hợp lệ.");
+      }
+      claimId = claim.claimId;
+      const prior = await tx.order.findUnique({ where: { checkoutClaimId: claimId }, include: { orderDetails: true } });
       if (prior) {
         if (prior.customerId !== customerId) throw orderError(409, "Giỏ hàng đã thuộc một lượt đặt khác.");
         return { order: prior, created: false };
       }
-      const currentClaim = await getClaim(claim.claimId);
-      if (currentClaim.status !== "OPEN" || currentClaim.customerId !== customerId) {
+      if (claim.status !== "OPEN") {
         throw orderError(409, "Lượt chốt giỏ hàng đã được xử lý.", "CART_CLAIM_RESOLVED");
       }
+      if (!claim.items.length) throw orderError(400, "Giỏ hàng của bạn đang trống");
+      const variants = await getVariants(claim.items.map(item => item.variantId));
+      const variantById = new Map(variants.map(variant => [variant.id, variant]));
+      const orderDetails = claim.items.map(({ variantId, quantity }) => {
+        const variant = variantById.get(variantId);
+        if (!variant?.product?.isActive || !Number.isInteger(quantity) || quantity < 1) {
+          throw orderError(400, "Một số sản phẩm đã chọn không còn khả dụng.");
+        }
+        return {
+          productId: variant.productId,
+          variantId,
+          productName: variant.product.name,
+          classification: variant.variantName,
+          unitPrice: variant.price,
+          quantity,
+          subTotal: variant.price * quantity,
+        };
+      });
+      const shippingFee = data.deliveryType === "SHIPPING" ? 50000 : 0;
+      const totalAmount = orderDetails.reduce((total, item) => total + item.subTotal, shippingFee);
+      const orderCode = "ORD-" + Date.now() + "-" + randomBytes(6).toString("hex");
       const paymentStart = new Date();
       const newOrder = await tx.order.create({
         data: {
-          orderCode, customerId, checkoutClaimId: claim.claimId, cartRetryAt: new Date(paymentStart.getTime() + 15_000),
+          orderCode, customerId, checkoutClaimId: claimId, cartRetryAt: new Date(paymentStart.getTime() + 15_000),
           receiverName: data.receiverName, receiverPhone: data.receiverPhone,
           deliveryType: data.deliveryType, deliveryAddress: data.deliveryAddress,
           paymentMethod: data.paymentMethod, paymentStatus: "UNPAID",
@@ -311,25 +298,30 @@ const createOrder = async (customerId, data, { requestId, authorization } = {}) 
         if (!reserved.count) throw orderError(400, "Sản phẩm không còn đủ tồn kho.");
       }
       return { order: newOrder, created: true };
-    }, { timeout: 12_000 });
+    }, { timeout: 22_000, isolationLevel: "ReadCommitted" });
     createdOrder = result.order;
     newlyCreated = result.created;
   } catch (error) {
-    if (!error.status || error.status < 400 || error.status >= 500 || error.appCode === "CART_CLAIM_RESOLVED") {
+    if (!claimId || !error.status || error.status < 400 || error.status >= 500 || error.appCode === "CART_CLAIM_RESOLVED") {
       throw error;
     }
-    createdOrder = await prisma.$transaction(async tx => {
-      await lockCheckoutClaim(tx, claim.claimId);
-      const prior = await findOrder(tx);
-      if (prior) return prior;
-      try {
-        await updateClaim(claim.claimId, "release", { customerId });
-      } catch {
-        throw orderError(503, "Chưa thể xác nhận kết quả đặt hàng. Vui lòng thử lại.", "CART_RELEASE_PENDING");
+    // The Order transaction has ended. Cart checks the outcome again under
+    // its row lock before releasing, including when this request times out.
+    let resolution;
+    try {
+      resolution = await updateClaim(claimId, "release", { customerId });
+    } catch {
+      throw orderError(503, "Chưa thể xác nhận kết quả đặt hàng. Vui lòng thử lại.", "CART_RELEASE_PENDING");
+    }
+    if (resolution?.status === "RELEASED") throw error;
+    if (resolution?.status === "COMMITTED") {
+      createdOrder = await prisma.order.findUnique({ where: { checkoutClaimId: claimId }, include: { orderDetails: true } });
+      if (!createdOrder || createdOrder.customerId !== customerId || createdOrder.id !== resolution.orderId) {
+        throw orderError(503, "Kết quả chốt giỏ không khớp đơn hàng.", "CART_RELEASE_PENDING");
       }
-      return null;
-    }, { timeout: 12_000 });
-    if (!createdOrder || createdOrder.customerId !== customerId) throw error;
+    } else {
+      throw orderError(503, "Chưa thể xác nhận kết quả đặt hàng. Vui lòng thử lại.", "CART_RELEASE_PENDING");
+    }
   }
 
   if (!createdOrder.cartFinalizedAt) {
@@ -472,8 +464,10 @@ const getDashboardStats = async () => {
     shippingOrders,
     pickupOrders,
     completedOrders,
+    lowStockVariants,
     revenueThisWeekAgg,
     refundStats,
+    userStats,
     catalogStats,
     reviewStats,
     recentOrders,
@@ -483,6 +477,7 @@ const getDashboardStats = async () => {
     prisma.order.count({ where: { orderStatus: "SHIPPING" } }),
     prisma.order.count({ where: { deliveryType: "PICKUP" } }),
     prisma.order.count({ where: { orderStatus: "COMPLETED" } }),
+    prisma.inventoryStock.count({ where: { quantity: { lte: 5 } } }),
     prisma.order.aggregate({
       _sum: { totalAmount: true },
       where: {
@@ -493,12 +488,11 @@ const getDashboardStats = async () => {
         ],
       },
     }),
-    process.env.ORDER_RETURNS_SERVICE_URL
-      ? serviceRequest(process.env.ORDER_RETURNS_SERVICE_URL, "/internal/returns/stats?since=" + oneWeekAgo.toISOString())
-      : null,
+    serviceRequest(process.env.ORDER_RETURNS_SERVICE_URL || "http://127.0.0.1:5003",
+      "/internal/returns/stats?" + new URLSearchParams({ since: oneWeekAgo.toISOString() })),
+    serviceRequest(process.env.IDENTITY_SERVICE_URL || "http://127.0.0.1:5001", "/internal/users/stats"),
     serviceRequest(process.env.CATALOG_SERVICE_URL || "http://127.0.0.1:5002", "/internal/stats"),
-    process.env.ORDER_REVIEW_SERVICE_URL
-      ? serviceRequest(process.env.ORDER_REVIEW_SERVICE_URL, "/internal/reviews/stats") : null,
+    serviceRequest(process.env.ORDER_REVIEW_SERVICE_URL || "http://127.0.0.1:5009", "/internal/reviews/stats"),
     prisma.order.findMany({
       take: 5,
       orderBy: { createdAt: "desc" },
@@ -514,8 +508,8 @@ const getDashboardStats = async () => {
   ]);
 
   const grossRevenue = revenueThisWeekAgg._sum?.totalAmount || 0;
-  const totalRefunded = refundStats?.refundThisWeek ?? null;
-  const netRevenue = totalRefunded === null ? null : Math.max(0, grossRevenue - totalRefunded);
+  const totalRefunded = refundStats.refundThisWeek;
+  const netRevenue = Math.max(0, grossRevenue - totalRefunded);
   const customers = await getCustomers(recentOrders.map(order => order.customerId));
   const names = new Map(customers.map(customer => [customer.id, customer.name]));
 
@@ -529,8 +523,11 @@ const getDashboardStats = async () => {
     shippingOrders,
     pickupOrders,
     ...catalogStats,
-    totalReviews: reviewStats?.totalReviews ?? null,
-    totalUsers: null,
+    ...reviewStats,
+    lowStockVariants,
+    totalUsers: userStats.totalUsers,
+    totalCustomers: userStats.totalCustomers,
+    totalStaff: userStats.totalStaff,
     recentOrders: recentOrders.map(({ customerId, ...order }) => ({
       ...order, customer: names.has(customerId) ? { name: names.get(customerId) } : null,
     })),

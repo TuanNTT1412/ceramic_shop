@@ -47,6 +47,9 @@ const getUserAddressById = async (req, res, next) => {
 };
 
 module.exports = {
+  async getUserStats(_req, res) {
+    res.json({ success: true, data: await internalService.getUserStats() });
+  },
   verifyToken,
   getUserById,
   getUsersBatch,

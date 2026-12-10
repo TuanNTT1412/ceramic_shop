@@ -7,9 +7,26 @@ const { applyPaymentResult, getSoldQuantity } = require('./order.service');
 const { orderError } = require('./order.persistence');
 const { getPaymentContext, syncOrderPayment } = require('./order-payment');
 const { getEligibleReturns, getReturnContext, getReturnOrderByCode } = require('./order-return');
+const { getUserOrderSummaries } = require('./order-user-stats');
+const { getCheckoutOutcome } = require('./order-checkout');
 
 const router = Router();
 router.use(requireInternalKey);
+
+router.get('/orders/checkout-claims/:claimId/outcome', async (req, res) => {
+  const id = z.string().min(1).max(128);
+  const input = z.object({ claimId: id, customerId: id }).safeParse({
+    claimId: req.params.claimId, customerId: req.query.customerId,
+  });
+  if (!input.success) throw orderError(400, 'Tham số kiểm tra claim không hợp lệ.');
+  const { claimId, customerId } = input.data;
+  res.json({ success: true, data: await getCheckoutOutcome(claimId, customerId) });
+});
+router.post('/orders/users/batch-summary', validate(z.object({
+  userIds: z.array(z.string().trim().min(1)).min(1).max(100),
+})), async (req, res) => {
+  res.json({ success: true, data: await getUserOrderSummaries(req.body.userIds) });
+});
 
 router.post('/inventory/lookup', validate(z.object({
   variantIds: z.array(z.string().min(1)).max(100),

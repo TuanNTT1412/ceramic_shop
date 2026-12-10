@@ -1,4 +1,5 @@
 const prisma = require('../../config/db')
+const { getAdminUserStats } = require('../../clients/admin-user.client')
 
 const getProfileUser = async (userId) => {
     return await prisma.user.findUnique({
@@ -141,13 +142,14 @@ const getUsersForAdmin = async (query = {}) => {
         where.OR = [
             { name: { contains: keyword, mode: "insensitive" } },
             { email: { contains: keyword, mode: "insensitive" } },
+            ...(keyword === "#" ? [] : [{ id: { contains: keyword.replace(/^#/, ""), mode: "insensitive" } }]),
         ];
     }
 
     const [users, total] = await prisma.$transaction([
         prisma.user.findMany({
             where,
-            orderBy: { createdAt: "desc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             skip,
             take: limit,
             select: {
@@ -168,64 +170,27 @@ const getUsersForAdmin = async (query = {}) => {
                     orderBy: { isDefault: "desc" },
                     take: 1,
                 },
-                orders: {
-                    select: {
-                        id: true,
-                        totalAmount: true,
-                        orderStatus: true,
-                        createdAt: true,
-                        orderDetails: {
-                            take: 1,
-                            select: {
-                                classification: true,
-                                variant: {
-                                    select: {
-                                        variantName: true,
-                                        product: { select: { name: true } },
-                                        images: { take: 1, select: { imageUrl: true } },
-                                    },
-                                },
-                            },
-                        },
-                    },
-                    orderBy: { createdAt: "desc" },
-                },
-                _count: {
-                    select: {
-                        orders: true,
-                        reviews: true,
-                        addresses: true,
-                    },
-                },
+                _count: { select: { addresses: true } },
             },
         }),
         prisma.user.count({ where }),
     ]);
 
+    const { orders, reviews } = await getAdminUserStats(users.map((user) => user.id));
     const formattedUsers = users.map((u) => {
         const primaryAddress = u.addresses?.[0] || null;
-        const recentOrderRaw = u.orders?.[0] || null;
-
-        // Tính tổng chi tiêu của các đơn hoàn tất/đã thanh toán
-        const accumulatedSpend = (u.orders || []).reduce((sum, ord) => {
-            const isCompleted = ord.orderStatus === "DELIVERED" || ord.orderStatus === "COMPLETED";
-            return isCompleted ? sum + (ord.totalAmount || 0) : sum;
-        }, 0);
+        const orderStats = orders.get(u.id);
+        const recentOrderRaw = orderStats?.recentOrder;
 
         let recentOrder = null;
         if (recentOrderRaw) {
-            const firstDetail = recentOrderRaw.orderDetails?.[0] || null;
-            const productName = firstDetail?.variant?.product?.name || "Tác phẩm gốm sứ nghệ thuật";
-            const spec = firstDetail?.variant?.variantName || firstDetail?.classification || "Tiêu chuẩn";
-            const image = firstDetail?.variant?.images?.[0]?.imageUrl || "/images/hero-vase.jpg";
-
             recentOrder = {
                 code: `#ORD-${recentOrderRaw.id.slice(-6).toUpperCase()}`,
                 status: recentOrderRaw.orderStatus === "COMPLETED" ? "Đã hoàn tất" : recentOrderRaw.orderStatus,
-                productName,
-                spec,
+                productName: recentOrderRaw.productName || "Tác phẩm gốm sứ nghệ thuật",
+                spec: recentOrderRaw.spec || "Tiêu chuẩn",
                 amount: recentOrderRaw.totalAmount,
-                image,
+                image: recentOrderRaw.image || "/images/hero-vase.jpg",
             };
         }
 
@@ -240,9 +205,13 @@ const getUsersForAdmin = async (query = {}) => {
             createdAt: u.createdAt,
             updatedAt: u.updatedAt,
             address: primaryAddress?.addressDetail || null,
-            accumulatedSpend,
+            accumulatedSpend: orderStats?.accumulatedSpend ?? 0,
             recentOrder,
-            _count: u._count,
+            _count: {
+                addresses: u._count.addresses,
+                orders: orderStats?.orderCount ?? 0,
+                reviews: reviews.get(u.id) ?? 0,
+            },
         };
     });
 
@@ -257,16 +226,12 @@ const getUsersForAdmin = async (query = {}) => {
     };
 };
 
-// 2. Khóa / Mở khóa tài khoản người dùng
-const updateUserStatus = async (adminId, targetUserId, isActive) => {
-    const targetUser = await prisma.user.findUnique({
-        where: { id: targetUserId },
-    });
+const adminUserSelect = { id: true, name: true, email: true, role: true, isActive: true, updatedAt: true };
 
+const updateUserStatus = async (adminId, targetUserId, isActive) => {
+    const targetUser = await prisma.user.findUnique({ where: { id: targetUserId }, select: adminUserSelect });
     if (!targetUser) {
-        const error = new Error("Người dùng không tồn tại");
-        error.status = 404;
-        throw error;
+        throw Object.assign(new Error("Người dùng không tồn tại"), { status: 404 });
     }
 
     // Ràng buộc 1: Admin không được tự khóa chính mình
@@ -283,22 +248,18 @@ const updateUserStatus = async (adminId, targetUserId, isActive) => {
         throw error;
     }
 
-    const updatedUser = await prisma.user.update({
-        where: { id: targetUserId },
-        data: { isActive },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-            isActive: true,
-            updatedAt: true,
-        },
-    });
-
-    return updatedUser;
+    if (targetUser.isActive === isActive) return targetUser;
+    try {
+        return await prisma.user.update({
+            where: { id: targetUserId, role: targetUser.role, isActive: targetUser.isActive, updatedAt: targetUser.updatedAt },
+            data: { isActive, sessionVersion: { increment: 1 } },
+            select: adminUserSelect,
+        });
+    } catch (error) {
+        if (error.code !== 'P2025') throw error;
+        throw Object.assign(new Error("Tài khoản vừa thay đổi. Vui lòng tải lại danh sách."), { status: 409 });
+    }
 };
-
 
 module.exports = {
     // Customer

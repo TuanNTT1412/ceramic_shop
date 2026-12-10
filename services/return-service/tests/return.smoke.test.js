@@ -8,6 +8,7 @@ const prisma = { refund: { aggregate: () => { throw new Error('Unexpected databa
 const databaseModule = require.resolve('../src/config/db');
 require.cache[databaseModule] = { id: databaseModule, filename: databaseModule, loaded: true, exports: prisma };
 const app = require('../src/app');
+const orderClient = require('../src/clients/order.client');
 
 let server;
 let baseUrl;
@@ -55,6 +56,27 @@ describe('Return Service smoke tests', () => {
       body: JSON.stringify({ orderId: 'bad-id', orderDetailId: 'bad-id', reason: 'OTHER' }),
     });
     assert.equal(res.status, 400);
+  });
+
+  it('POST /api/v1/returns/initiate rejects an expired or mismatched order before writing', async (t) => {
+    const orderId = '00000000-0000-4000-8000-000000000001';
+    const orderDetailId = '00000000-0000-4000-8000-000000000002';
+    const context = { customerId: 'u-1', orderId, orderStatus: 'COMPLETED', completedAt: '2020-01-01', isReturnable: true };
+    const lookup = t.mock.method(orderClient, 'getOrderDetailReturnContext', async (detail, owner, days) => {
+      assert.equal(detail, orderDetailId);
+      assert.equal(owner, 'u-1');
+      assert.ok(days >= 1);
+      return context;
+    });
+    const init = () => fetch(`${baseUrl}/api/v1/returns/initiate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-User-Id': 'u-1' },
+      body: JSON.stringify({ orderId, orderDetailId, reason: 'OTHER' }),
+    });
+    assert.equal((await init()).status, 400);
+    context.orderId = orderDetailId;
+    assert.equal((await init()).status, 404);
+    assert.equal(lookup.mock.callCount(), 2);
   });
 
   it('GET /internal/returns/by-order/:orderId rejects missing internal key with 401', async () => {

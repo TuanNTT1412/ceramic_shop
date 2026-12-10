@@ -94,6 +94,13 @@ test('Payment contract accepts a timely capture and an identical replay; conflic
   assert.equal(order.paidTransactionId, payment.transactionReference);
 });
 
+test('checkout outcome lookup requires an internal key and a customer', async t => {
+  const request = await serve(t);
+  const path = '/orders/checkout-claims/claim-1/outcome';
+  assert.equal((await request(path + '?customerId=customer-1', { auth: false })).status, 401);
+  assert.equal((await request(path)).status, 400);
+});
+
 test('Payment contract rejects late captures and captures for canceled orders without reopening them', async t => {
   const { order } = mockOrder(t);
   const request = await serve(t);

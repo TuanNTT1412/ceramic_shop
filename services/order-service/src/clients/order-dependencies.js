@@ -18,7 +18,9 @@ async function saveShippingAddress(order, authorization) {
   });
 }
 const claimCart = (body) => serviceRequest(cartUrl(), '/internal/checkout/claims', { method: 'POST', body });
-const getClaim = (id) => serviceRequest(cartUrl(), '/internal/checkout/claims/' + encodeURIComponent(id));
+const listStaleClaims = (cursor) => serviceRequest(
+  cartUrl(), '/internal/checkout/claims/stale' + (cursor ? '?' + new URLSearchParams({ afterId: cursor }) : ''),
+);
 const updateClaim = (id, action, body) => serviceRequest(
   cartUrl(), '/internal/checkout/claims/' + encodeURIComponent(id) + '/' + action, { method: 'POST', body },
 );
@@ -43,4 +45,4 @@ const getReviews = (ids) => {
     serviceRequest(base, '/internal/reviews/by-order-details', { method: 'POST', body: { orderDetailIds } })) : [];
 };
 
-module.exports = { getCustomer, getCustomers, getVariants, getReviews, claimCart, getClaim, updateClaim, saveShippingAddress };
+module.exports = { getCustomer, getCustomers, getVariants, getReviews, claimCart, listStaleClaims, updateClaim, saveShippingAddress };

@@ -319,9 +319,14 @@ const getProductsForAdmin = async (query) => {
 
     // Tìm kiếm theo tên hoặc mã sản phẩm 
     if (search && search.trim() !== '') {
+        const keyword = search.trim()
         where.OR = [
-            { name: { contains: search.trim(), mode: 'insensitive' } },
-            { id: { equals: search.trim() } }
+            { name: { contains: keyword, mode: 'insensitive' } },
+            { id: { contains: keyword, mode: 'insensitive' } },
+            { variants: { some: { OR: [
+                { variantName: { contains: keyword, mode: 'insensitive' } },
+                { id: { contains: keyword, mode: 'insensitive' } },
+            ] } } },
         ]
     }
 
@@ -355,7 +360,7 @@ const getProductsForAdmin = async (query) => {
                     }
                 }
             },
-            orderBy: { createdAt: 'desc' }
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
         })
     ])
 

@@ -292,9 +292,12 @@ export const AdminProductsPage = () => {
 
   // State danh sách sản phẩm & danh mục
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const [products, setProducts] = useState(() =>
-    (productApi.getCachedAdminProducts({ limit: 50 })?.data?.products ?? []).map(normalizeProductFromApi)
-  );
+  const [products, setProducts] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const itemsPerPage = 8;
+  const totalPages = Math.max(1, Math.ceil(totalProducts / itemsPerPage));
   const [categories, setCategories] = useState([]);
   const [isRefreshing, setIsRefreshing] = useState(true);
 
@@ -418,70 +421,50 @@ export const AdminProductsPage = () => {
   };
 
   // Tải sản phẩm & danh mục từ Backend API
-  const fetchCatalogData = async (showToastNotice = false) => {
-    setIsRefreshing(true);
-    try {
-      // 1. Tải danh mục
-      const catRes = await categoryApi.getCategories();
-      if (!catRes?.success || !Array.isArray(catRes.data)) throw new Error('Không thể tải danh mục.');
-      setCategories(catRes.data);
+  useEffect(() => {
+    let active = true;
+    categoryApi.getCategories().then(({ success, data }) => {
+      if (!success || !Array.isArray(data)) throw new Error('Không thể tải danh mục.');
+      if (active) setCategories(data);
+    }).catch(() => {
+      if (active) toast.error('Không thể tải danh mục.');
+    });
+    loadAttributeTypes();
+    return () => { active = false; };
+  }, [toast]);
 
-      // 2. Tải sản phẩm admin
-      const prodRes = await productApi.adminGetProducts({ limit: 50 });
-      if (!prodRes?.success || !Array.isArray(prodRes.data?.products)) throw new Error('Không thể tải sản phẩm.');
-      setProducts(prodRes.data.products.map(normalizeProductFromApi));
-      if (showToastNotice) toast.success('Đã làm mới dữ liệu tác phẩm từ máy chủ thành công!');
-    } catch (err) {
-      console.warn('Lỗi tải sản phẩm quản trị:', err?.message);
-      toast.error(extractApiErrorMessage(err, 'Không thể tải sản phẩm hoặc danh mục từ máy chủ.'));
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
+  const search = deferredSearchQuery.trim();
+  const categoryId = selectedCategory === 'ALL' ? undefined : selectedCategory;
+  const isActive = statusFilter === 'ACTIVE' ? true : statusFilter === 'DRAFT' ? false : undefined;
+  useEffect(() => { setCurrentPage(1); }, [search, categoryId, isActive]);
 
   useEffect(() => {
-    fetchCatalogData(false);
-    loadAttributeTypes();
-  }, []);
+    let active = true;
+    setIsRefreshing(true);
+    productApi.adminGetProducts({ page: currentPage, limit: itemsPerPage, search: search || undefined, categoryId, isActive })
+      .then(({ success, data }) => {
+        if (!success || !Array.isArray(data?.products) || !Number.isInteger(data.total)) {
+          throw new Error('Không thể tải danh sách sản phẩm.');
+        }
+        if (!active) return;
+        const lastPage = Math.max(1, data.totalPages);
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
+        }
+        setProducts(data.products.map(normalizeProductFromApi));
+        setTotalProducts(data.total);
+      }).catch((error) => {
+        if (!active) return;
+        setProducts([]);
+        setTotalProducts(0);
+        toast.error(extractApiErrorMessage(error, 'Không thể tải danh sách sản phẩm.'));
+      }).finally(() => {
+        if (active) setIsRefreshing(false);
+      });
+    return () => { active = false; };
+  }, [currentPage, search, categoryId, isActive, catalogRevision, toast]);
 
-  // Bộ lọc sản phẩm
-  const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      // 1. Tìm kiếm
-      if (deferredSearchQuery.trim()) {
-        const q = deferredSearchQuery.toLowerCase().trim();
-        const matchName = p.name.toLowerCase().includes(q);
-        const matchCode = p.id.toLowerCase().includes(q);
-
-        const matchVariant = p.variants?.some(
-          (v) => v.variantName.toLowerCase().includes(q) || v.id.toLowerCase().includes(q)
-        );
-        if (!matchName && !matchCode && !matchVariant) return false;
-      }
-
-      // 2. Danh mục
-      if (selectedCategory !== 'ALL' && p.categoryId !== selectedCategory && p.categoryName !== selectedCategory) {
-        return false;
-      }
-
-      // 3. Trạng thái kinh doanh
-      if (statusFilter === 'ACTIVE' && !p.isActive) return false;
-      if (statusFilter === 'DRAFT' && p.isActive) return false;
-
-      return true;
-    });
-  }, [products, deferredSearchQuery, selectedCategory, statusFilter]);
-
-  // Phân trang sản phẩm chuẩn Master Table
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 8;
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / itemsPerPage));
-  const paginatedProducts = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredProducts.slice(start, start + itemsPerPage);
-  }, [filteredProducts, currentPage]);
-
-  // Cửa sổ phân trang thu gọn thông minh (Sliding window pagination)
   const paginationPages = useMemo(() => {
     if (totalPages <= 7) {
       return Array.from({ length: totalPages }, (_, i) => i + 1);
@@ -495,9 +478,6 @@ export const AdminProductsPage = () => {
     return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
   }, [totalPages, currentPage]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedCategory, statusFilter]);
 
   // Toggle mở/đóng xem biến thể của một sản phẩm
   const toggleExpand = (productId) => {
@@ -512,6 +492,7 @@ export const AdminProductsPage = () => {
     try {
       const res = await productApi.adminUpdateProduct(product.id, { isActive: nextActive });
       const serverActive = requireSavedRecord(res, product.id).isActive;
+      setCatalogRevision(value => value + 1);
       setProducts((prev) =>
         prev.map((p) => (p.id === product.id ? { ...p, isActive: serverActive } : p))
       );
@@ -637,6 +618,7 @@ export const AdminProductsPage = () => {
 
         const res = await productApi.adminUpdateProduct(editingProduct.id, updatePayload);
         const savedProduct = normalizeProductFromApi(requireSavedRecord(res, editingProduct.id));
+        setCatalogRevision(value => value + 1);
         setProducts(prev => prev.map(p => p.id === savedProduct.id ? savedProduct : p));
         toast.success(`Đã cập nhật tác phẩm "${productFormName.trim()}"!`);
         setIsProductModalOpen(false);
@@ -661,8 +643,9 @@ export const AdminProductsPage = () => {
         const variantAttributes = buildAttributesPayload({ types: variantAttrTypes, selectionMap: productInitialVariantAttrSelection, isCreating: true });
         if (attributes.length) createPayload.attributes = attributes;
         if (variantAttributes.length) createPayload.initialVariant.attributes = variantAttributes;
-        const created = normalizeProductFromApi(requireSavedRecord(await productApi.adminCreateProduct(createPayload)));
-        setProducts(prev => [created, ...prev]);
+        const created = requireSavedRecord(await productApi.adminCreateProduct(createPayload));
+        setCatalogRevision(value => value + 1);
+        setCurrentPage(1);
         setExpandedProducts(prev => [created.id, ...prev]);
         toast.success('Đã tạo sản phẩm thành công.');
         setIsProductModalOpen(false);
@@ -794,6 +777,7 @@ export const AdminProductsPage = () => {
         ? await productApi.adminUpdateVariant(editingVariant.id, payload)
         : await productApi.adminCreateVariant(parentProductForVariant.id, payload);
       const saved = normalizeVariantFromApi(requireSavedRecord(result, editingVariant?.id));
+      setCatalogRevision(value => value + 1);
       setProducts(prev => prev.map(p => p.id !== parentProductForVariant.id ? p : {
         ...p,
         variants: editingVariant
@@ -875,7 +859,7 @@ export const AdminProductsPage = () => {
       setNewImageOrder(updatedImages.length);
 
       // Tải lại ngầm để CSDL và FE đồng bộ tuyệt đối
-      fetchCatalogData(false);
+      setCatalogRevision(value => value + 1);
     } catch (err) {
       console.error('Lỗi khi thêm ảnh biến thể vào CSDL:', err);
       let errorMsg = 'Không thể lưu ảnh vào máy chủ.';
@@ -1026,9 +1010,9 @@ export const AdminProductsPage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/20 font-body">
-              {isRefreshing && products.length === 0 ? (
+              {isRefreshing ? (
                 <TableSkeletonRows rows={itemsPerPage} cols={7} hasThumbnail />
-              ) : filteredProducts.length === 0 ? (
+              ) : products.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-on-surface-variant">
                     <div className="flex flex-col items-center justify-center gap-2">
@@ -1045,7 +1029,7 @@ export const AdminProductsPage = () => {
                   </td>
                 </tr>
               ) : (
-                paginatedProducts.map((product, index) => {
+                products.map((product, index) => {
                   const isExpanded = expandedProducts.includes(product.id);
                   const variantPrices = (product.variants || []).map((v) => v.price);
                   const minPrice = variantPrices.length > 0 ? Math.min(...variantPrices) : 0;
@@ -1320,14 +1304,14 @@ export const AdminProductsPage = () => {
           <div className="shrink-0 whitespace-nowrap text-on-surface-variant">
             Hiển thị{' '}
             <strong className="text-on-surface font-semibold">
-              {filteredProducts.length === 0
+              {products.length === 0
                 ? 0
                 : `${((currentPage - 1) * itemsPerPage + 1).toLocaleString('vi-VN')} - ${Math.min(
                     currentPage * itemsPerPage,
-                    filteredProducts.length
+                    totalProducts
                   ).toLocaleString('vi-VN')}`}
             </strong>{' '}
-            trên <strong className="text-on-surface font-semibold">{filteredProducts.length.toLocaleString('vi-VN')}</strong>{' '}
+            trên <strong className="text-on-surface font-semibold">{totalProducts.toLocaleString('vi-VN')}</strong>{' '}
             tác phẩm gốm sứ nghệ thuật Hữu Nhật
           </div>
 

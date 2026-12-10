@@ -25,7 +25,6 @@ export const userApi = {
   // ADMIN - QUẢN LÝ NGƯỜI DÙNG
   // ==========================================
   adminGetUsers: (params) => adminUsersCache.load(params, () => client.get('/users/admin', { params })),
-  getCachedAdminUsers: (params) => adminUsersCache.peek(params),
   adminUpdateUserStatus: (id, isActive) => afterInvalidation(
     client.patch(`/users/admin/${id}/status`, { isActive }),
     adminUsersCache,

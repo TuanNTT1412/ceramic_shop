@@ -30,6 +30,24 @@ ceramic_shop/
 
 ## Chạy cục bộ (Local Dev)
 
+### Khởi động cả hệ thống trên Windows
+
+Chuẩn bị `.env` cho Gateway và 8 service. Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
+
+Từ thư mục gốc, chạy trong PowerShell:
+
+```powershell
+# Khởi động
+.\scripts\start-all.ps1
+
+# Khi kiểm thử xong
+.\scripts\stop-all.ps1
+```
+
+`start-all.ps1` mở một cửa sổ PowerShell có tiêu đề riêng cho mỗi thành phần, kiểm tra cổng và chờ HTTP health trước khi báo sẵn sàng. Địa chỉ mặc định là Frontend `http://127.0.0.1:5173` và Gateway `http://127.0.0.1:5000`. Nếu đổi cổng Gateway, cập nhật cả proxy `/api` trong `frontend/vite.config.js`. `stop-all.ps1` chỉ dừng cây tiến trình do script khởi động trong checkout hiện tại.
+
+Script dùng `npm start` cho Backend và `npm run dev` cho Frontend, không chạy migration, seed hoặc reset. Khi dùng lệnh khởi động bình thường, Catalog chạy đồng bộ tồn kho và Order chạy thử lại xác nhận giỏ hàng. Order chỉ chạy worker hết hạn VNPay khi `VNPAY_EXPIRY_WORKER_ENABLED=true`. Dùng cấu hình database và tích hợp dành cho kiểm thử thủ công, vì worker và thao tác trên giao diện có thể ghi dữ liệu.
+
 ### Khởi tạo database theo service
 
 Tạo một database PostgreSQL rỗng cho mỗi service. `infra/postgres/init-dbs.sql` là danh sách tạo database cho môi trường local. Với Neon Project mới, tạo các database riêng theo bảng và dùng đường dẫn kết nối trực tiếp đến đúng database khi chạy migration.

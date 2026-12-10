@@ -1,5 +1,6 @@
 const prisma = require('../../config/db');
 const { lockCart, cartError, assertEditable } = require('./cart.repository');
+const { serviceRequest } = require('../../clients/service-client');
 
 const missingClaim = () => cartError(404, 'Không tìm thấy lượt chốt giỏ hàng');
 const invalidClaim = () => cartError(409, 'Lượt chốt giỏ hàng đã được xử lý.', 'CART_CLAIM_RESOLVED');
@@ -43,7 +44,7 @@ async function createClaim({ customerId, cartItemIds, requestId }) {
       data: { checkoutClaimId: claim.id },
     });
     return serializeClaim(claim);
-  });
+  }, { isolationLevel: 'ReadCommitted' });
 }
 
 async function getClaim(id) {
@@ -52,15 +53,51 @@ async function getClaim(id) {
   return { ...serializeClaim(claim), customerId: claim.cart.userId };
 }
 
+async function listStaleClaims(afterId) {
+  const batchSize = 10;
+  const claims = await prisma.checkoutClaim.findMany({
+    where: {
+      status: 'OPEN',
+      createdAt: { lte: new Date(Date.now() - 60_000) },
+      ...(afterId && { id: { gt: afterId } }),
+    },
+    orderBy: { id: 'asc' },
+    take: batchSize,
+    select: { id: true, cart: { select: { userId: true } } },
+  });
+  return {
+    claims: claims.map(({ id, cart }) => ({ claimId: id, customerId: cart.userId })),
+    nextCursor: claims.length === batchSize ? claims.at(-1).id : null,
+  };
+}
+
 async function resolveClaim(id, status, { customerId, orderId }) {
-  await prisma.$transaction(async tx => {
+  return prisma.$transaction(async tx => {
     const initial = await tx.checkoutClaim.findUnique({ where: { id }, include: { cart: { select: { userId: true } } } });
     if (!initial || (customerId && customerId !== initial.cart.userId)) throw missingClaim();
     await lockCart(tx, initial.cart.userId);
     const claim = await tx.checkoutClaim.findUnique({ where: { id } });
     if (!claim) throw missingClaim();
-    if (claim.status === status && (status === 'RELEASED' || claim.orderId === orderId)) return;
+    if (claim.status !== 'OPEN' &&
+        (status === 'RELEASED' || (claim.status === status && claim.orderId === orderId))) {
+      return { status: claim.status, orderId: claim.orderId };
+    }
     if (claim.status !== 'OPEN') throw invalidClaim();
+
+    if (status === 'RELEASED') {
+      // Hold the Cart row until resolution commits. A new checkout must acquire
+      // this row before it can reuse the claim, even after Order's check returns.
+      const base = process.env.ORDER_SERVICE_URL || 'http://127.0.0.1:5006';
+      const query = new URLSearchParams({ customerId: initial.cart.userId });
+      const outcome = await serviceRequest(base, '/internal/orders/checkout-claims/' + encodeURIComponent(id) + '/outcome?' + query);
+      if (outcome?.state === 'IN_PROGRESS') return { status: 'OPEN', orderId: null };
+      if (outcome?.state === 'ORDER_CREATED' && typeof outcome.orderId === 'string' && outcome.orderId) {
+        status = 'COMMITTED';
+        orderId = outcome.orderId;
+      } else if (outcome?.state !== 'NO_ORDER') {
+        throw cartError(503, 'Chưa xác định được kết quả đặt hàng.', 'CHECKOUT_OUTCOME_UNKNOWN');
+      }
+    }
 
     const where = { cartId: claim.cartId, checkoutClaimId: claim.id };
     if (status === 'COMMITTED') await tx.cartItem.deleteMany({ where });
@@ -68,7 +105,8 @@ async function resolveClaim(id, status, { customerId, orderId }) {
     await tx.checkoutClaim.update({
       where: { id }, data: { status, orderId, resolvedAt: new Date() },
     });
-  });
+    return { status, orderId: orderId ?? null };
+  }, { timeout: 12_000, isolationLevel: 'ReadCommitted' });
 }
 
-module.exports = { createClaim, getClaim, resolveClaim };
+module.exports = { createClaim, getClaim, listStaleClaims, resolveClaim };

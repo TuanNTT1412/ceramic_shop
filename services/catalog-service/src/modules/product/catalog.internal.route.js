@@ -18,10 +18,14 @@ router.post('/variants/lookup', validate(z.object({
 });
 
 router.get('/stats', async (_req, res) => {
-  const [totalProducts, activeProducts, totalCategories] = await Promise.all([
+  const [totalProducts, activeProducts, totalCategories, totalVariants, topCategory] = await Promise.all([
     prisma.product.count(), prisma.product.count({ where: { isActive: true } }), prisma.category.count(),
+    prisma.productVariant.count(),
+    prisma.category.findFirst({ orderBy: [{ products: { _count: 'desc' } }, { id: 'asc' }], select: { name: true } }),
   ]);
-  res.json({ success: true, data: { totalProducts, activeProducts, totalCategories } });
+  res.json({ success: true, data: {
+    totalProducts, activeProducts, totalCategories, totalVariants, topCategoryName: topCategory?.name ?? null,
+  } });
 });
 
 module.exports = router;

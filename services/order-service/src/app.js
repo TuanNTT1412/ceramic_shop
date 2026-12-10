@@ -7,6 +7,7 @@ const routes = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 const { startVnpayExpiryWorker } = require('./modules/order/order-expiration.worker');
 const { processCartFinalizations } = require('./modules/order/order.service');
+const { recoverStaleCheckoutClaims } = require('./modules/order/order-checkout');
 const logger = require('./config/logger');
 
 const app = express();
@@ -30,11 +31,18 @@ if (require.main === module) {
   server.once('close', startVnpayExpiryWorker());
   let stopped = false;
   let timer;
+  let recoveryCursor;
   async function retryCartConfirmations() {
     try {
       await processCartFinalizations();
     } catch {
       logger.error('Order cart confirmation batch failed');
+    }
+    if (stopped) return;
+    try {
+      recoveryCursor = await recoverStaleCheckoutClaims(recoveryCursor);
+    } catch {
+      logger.warn('Order checkout claim recovery batch failed');
     } finally {
       if (!stopped) timer = setTimeout(retryCartConfirmations, 5_000).unref();
     }
