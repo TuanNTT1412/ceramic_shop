@@ -61,6 +61,7 @@ model ReturnRequest {
 
   @@index([customerId, createdAt])
   @@index([orderDetailId, status])
+  @@index([orderId, createdAt])
 }
 
 model AiInspection {
@@ -93,4 +94,6 @@ model Refund {
   adminNote       String?       @db.Text
   performedBy     String
   createdAt       DateTime      @default(now())
+
+  @@index([createdAt])
 }
