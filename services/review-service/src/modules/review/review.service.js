@@ -90,6 +90,21 @@ const getByOrderDetails = async ids => (
   await prisma.review.findMany({ where: { orderDetailId: { in: ids } } })
 ).map(publicReview);
 
-const countReviews = () => prisma.review.count();
+async function getReviewStats() {
+  const [summary, pendingReplyReviews] = await Promise.all([
+    prisma.review.aggregate({ _count: { _all: true }, _avg: { rating: true } }),
+    prisma.review.count({ where: { OR: [{ adminReply: null }, { adminReply: '' }] } }),
+  ]);
+  return { totalReviews: summary._count._all, averageRating: summary._avg.rating, pendingReplyReviews };
+}
 
-module.exports = { createMyReview, getReviews, replyReviewForAdmin, updateMyReview, getProductStats, getByOrderDetails, countReviews };
+async function getUserReviewCounts(userIds) {
+  const rows = await prisma.review.groupBy({
+    by: ['userId'],
+    where: { userId: { in: userIds } },
+    _count: { _all: true },
+  });
+  return rows.map((row) => ({ userId: row.userId, reviewCount: row._count._all }));
+}
+
+module.exports = { createMyReview, getReviews, replyReviewForAdmin, updateMyReview, getProductStats, getByOrderDetails, getReviewStats, getUserReviewCounts };

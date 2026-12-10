@@ -5,247 +5,6 @@ import { AdminButton } from '../../components/layout';
 import { TableSkeletonRows } from '../../components/ui';
 import { formatDate, formatPhoneNumber } from '../../utils/format';
 
-// ============================================================================
-// DỮ LIỆU MẪU ĐỒNG BỘ 100% VỚI THIẾT KẾ STITCH & HỆ THỐNG SAHARA ATELIER
-// ============================================================================
-const INITIAL_USERS = [
-  {
-    id: 'USR-0981',
-    code: 'USR-0981',
-    name: 'Nguyễn Thu Thảo',
-    email: 'thao.nguyen@atelier.vn',
-    phone: '+84 912 345 678',
-    role: 'CUSTOMER',
-    avatar: null,
-    isActive: true,
-    tier: 'Hội Viên Sa Thạch (VIP)',
-    accumulatedSpend: 14850000,
-    createdAt: '2024-03-15T09:20:00Z',
-    address: 'Tòa Lancaster, 20 Núi Trúc, P. Giảng Võ, Q. Ba Đình, Hà Nội',
-    _count: {
-      orders: 12,
-      reviews: 5,
-      addresses: 2,
-    },
-    recentOrder: {
-      code: '#ORD-241028-0891',
-      status: 'Đang tạo hình',
-      productName: 'Bình Trà Men Tro Tằm Cổ',
-      spec: 'Số lượng: 01 • Dung tích 220ml',
-      amount: 2450000,
-      image:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuB0u4qQNCYo7iywnGg8QIyU_Pm9B35KqFV51gzL341vqqSqzS6OBoo-SKrDWzJQLwG6MjjsscmtphXyl64luzwcktYUI2iFn3_73-iI8XEGix6zPsdUSyykrPkSo9ZONAumY4rNvuY69QHTWzDnBxxpRLP3ZZBLOy2amH_7lpXZ6gdAr624I2s1AIAtCAQMrO7rVkjPTJrQzu-wSo4KYNfeBr9QhXjgOTaBCQ9g6YrJ',
-    },
-    recentReview: {
-      rating: 5,
-      date: '12/10/2024',
-      comment:
-        'Men nung củi hỏa biến rất sâu và ấm trà cầm rất đầm tay. Rót nước mượt mà không bị ngắt quãng. Xưởng đóng gói rơm mộc rất chỉn chu.',
-      productName: 'Bộ Tách Trà Men Mộc Hữu Nhật',
-    },
-  },
-  {
-    id: 'USR-0412',
-    code: 'USR-0412',
-    name: 'Trần Minh Quang',
-    email: 'quang.tm@gommoc.vn',
-    phone: '+84 983 214 556',
-    role: 'ADMIN',
-    avatar: null,
-    isActive: true,
-    tier: 'Ban Quản Trị Cấp Cao',
-    accumulatedSpend: 38200000,
-    createdAt: '2023-11-04T14:10:00Z',
-    address: 'Showroom Gốm Sứ Nghệ Thuật Hữu Nhật, Thôn 1 Bát Tràng, Gia Lâm, Hà Nội',
-    _count: {
-      orders: 34,
-      reviews: 18,
-      addresses: 3,
-    },
-    recentOrder: {
-      code: '#ORD-241020-0412',
-      status: 'Đã hoàn tất',
-      productName: 'Bộ Ấm Sa Mộc Đại Nguyệt',
-      spec: 'Bản Độc Bản Giới Hạn • 420ml',
-      amount: 4200000,
-      image:
-        'https://lh3.googleusercontent.com/aida/ALJJyrCj3047l_YGdYP2wNd8zbl71YC1xUloEJlfYZ4w_bhScS3WvRscuM7zvYThL_TNZMlZO9LHG2oKub0RMyAcPgL_DIDRt8dbqaAbelnAzfLfTYpx2_qORT6qXe0hMZmrYr_AVLVMnD5zvb5fjKyHqji8oSaYv7jYCdPMb871pEj9sDDWPXkXe3M4OSFNL9tApWoMzwEx96uQ8Z-trjEl7RTZm7vh4c_14W5PAKnQqe7WpiN4a-NHWKW10263',
-    },
-    recentReview: {
-      rating: 5,
-      date: '02/10/2024',
-      comment: 'Cốt đất sét thô giữ nhiệt trà cực tốt, hương vị trà sen thơm lắng đọng.',
-      productName: 'Ấm Sa Mộc Đại Nguyệt',
-    },
-  },
-  {
-    id: 'USR-0824',
-    code: 'USR-0824',
-    name: 'Đặng Thị Mai Chi',
-    email: 'chi.dang@bat-trang.com',
-    phone: '+84 904 887 123',
-    role: 'STAFF',
-    avatar: null,
-    isActive: true,
-    tier: 'Nghệ Nhân Lò Nung Củi',
-    accumulatedSpend: 5400000,
-    createdAt: '2024-01-20T08:00:00Z',
-    address: 'Xưởng Tạo Hình Men Tro, Xã Bát Tràng, Hà Nội',
-    _count: {
-      orders: 3,
-      reviews: 1,
-      addresses: 1,
-    },
-    recentOrder: {
-      code: '#ORD-240915-0824',
-      status: 'Đã hoàn tất',
-      productName: 'Lư Xông Trầm Sa Thạch Phù Sa',
-      spec: 'Màu mộc thô phong hóa',
-      amount: 1250000,
-      image:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuD9AJFnV38D6C27OAxIQiumUrFtApciDag5VEGlcl9jb6kQtccOmi1O2DWveQ_KNrp1DdHurBFIoT0NRTMvQbqFG46QG26IhftCSw_y3-HQnxVpe3tATCZnkkKsHHn9AFbvZV0N9j2KhFkgJnOiSGmttElgvUD3T3msqRwFQ0yfUJpFuUmQaosr7uVknb-MLoy0OOpU5_Q8k-CoEP7Rl_GDUmaxDoVKPfo7eWSAdZpty-9uShsLoHh_TQ',
-    },
-    recentReview: {
-      rating: 5,
-      date: '22/09/2024',
-      comment: 'Lư hương xông trầm khói tỏa đều và êm, vân sa thạch rất mộc mạc.',
-      productName: 'Lư Trầm Sa Thạch',
-    },
-  },
-  {
-    id: 'USR-0319',
-    code: 'USR-0319',
-    name: 'Lê Hoàng Quân',
-    email: 'quan.le@vietart.vn',
-    phone: '+84 977 112 443',
-    role: 'CUSTOMER',
-    avatar: null,
-    isActive: false,
-    tier: 'Hội Viên Hữu Nhật',
-    accumulatedSpend: 1650000,
-    createdAt: '2024-02-11T16:45:00Z',
-    address: 'Số 45 Ngõ 12 Đặng Thai Mai, P. Quảng An, Q. Tây Hồ, Hà Nội',
-    _count: {
-      orders: 1,
-      reviews: 0,
-      addresses: 1,
-    },
-    recentOrder: {
-      code: '#ORD-240212-0319',
-      status: 'Đã hủy',
-      productName: 'Bình Hoa Đất Mộc Dáng Trăng Khuyết',
-      spec: 'Bản Tiêu Chuẩn H22cm',
-      amount: 850000,
-      image:
-        'https://lh3.googleusercontent.com/aida/ALJJyrDfmhjzEDEoY7Uu473aPtY4jyYh_IwErfdqKs3lv9xFR-cdsK5k1mbgId7eQw2c2LD2XPhMtcALu8IkAIlMF3wOCNxN6Nh1rzp5G4XsaTPTldV-3gOJjNSI5w7NFSAfBwvI055R-VtRb0T-7LqdbTNASMQdb4IC0dz-YAkxHjyyny9znu0jjzPu-OsnJjwCBr13aNC7WFG_HWCZtJRhJgukDRqDQ1WwvTSumBqJfoymd1k0ir62LbVtSAbj',
-    },
-    recentReview: null,
-  },
-  {
-    id: 'USR-0755',
-    code: 'USR-0755',
-    name: 'Phạm Hải Đăng',
-    email: 'haidang.arch@gmail.com',
-    phone: '+84 934 556 789',
-    role: 'CUSTOMER',
-    avatar: null,
-    isActive: true,
-    tier: 'Hội Viên Sa Thạch (VIP)',
-    accumulatedSpend: 9800000,
-    createdAt: '2024-04-02T11:15:00Z',
-    address: 'Villa 18 Flamingo Đại Lải, Phúc Yên, Vĩnh Phúc',
-    _count: {
-      orders: 7,
-      reviews: 4,
-      addresses: 2,
-    },
-    recentOrder: {
-      code: '#ORD-240405-0755',
-      status: 'Đã hoàn tất',
-      productName: 'Bộ 6 Chén Mộc Thưởng Trà Men Tro',
-      spec: 'Dung tích 70ml • Hộp gỗ thông khắc mộc',
-      amount: 1450000,
-      image:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuCbD_3IzObB4SCkKf5uWvpHRLWQ6IqA-eyuFImLibFDaZ6yccI11u2jIybBaP1fJSM0-yRLVj7qj_lp3qzEp05gIFvNP-zGEAWAg6J_a-6MeO0X0uGzVkjhp300dNN-g_Nnmr50toLuq5JTZ_c4xYyrHbR4Pi8beM_Ru3PnXouOaRXw13tGiuI-7U1WTQz5FhLoCYvSTV89Ck0k6pWz5DtjqrX1Rnd3SyOQ7xEm3nNezX53kW-XtjUF8Q',
-    },
-    recentReview: {
-      rating: 5,
-      date: '10/04/2024',
-      comment: 'Vành chén vuốt mỏng vừa vặn môi khi nhấp trà. Rất ưng ý chất men tro rạn tự nhiên!',
-      productName: 'Bộ Chén Mộc Men Tro',
-    },
-  },
-  {
-    id: 'USR-1022',
-    code: 'USR-1022',
-    name: 'Vũ Bích Phương',
-    email: 'phuong.vu@interior.design',
-    phone: '+84 918 899 012',
-    role: 'CUSTOMER',
-    avatar: null,
-    isActive: true,
-    tier: 'Hội Viên Sa Thạch (VIP)',
-    accumulatedSpend: 22400000,
-    createdAt: '2024-02-28T10:00:00Z',
-    address: 'Phòng 2102 Tháp The Manor, Mễ Trì, Nam Từ Liêm, Hà Nội',
-    _count: {
-      orders: 15,
-      reviews: 8,
-      addresses: 2,
-    },
-    recentOrder: {
-      code: '#ORD-241029-1022',
-      status: 'Đang nung lò củi',
-      productName: 'Bình Gốm Sa Mộc Cổ Điển Khắc Tay',
-      spec: 'Chiều cao 45cm • Cốt đất thô',
-      amount: 3600000,
-      image:
-        'https://lh3.googleusercontent.com/aida/ALJJyrDfmhjzEDEoY7Uu473aPtY4jyYh_IwErfdqKs3lv9xFR-cdsK5k1mbgId7eQw2c2LD2XPhMtcALu8IkAIlMF3wOCNxN6Nh1rzp5G4XsaTPTldV-3gOJjNSI5w7NFSAfBwvI055R-VtRb0T-7LqdbTNASMQdb4IC0dz-YAkxHjyyny9znu0jjzPu-OsnJjwCBr13aNC7WFG_HWCZtJRhJgukDRqDQ1WwvTSumBqJfoymd1k0ir62LbVtSAbj',
-    },
-    recentReview: {
-      rating: 5,
-      date: '15/10/2024',
-      comment: 'Tác phẩm đặt tại phòng khách phong cách Wabi Sabi cực kỳ ăn khớp. Đẹp đến từng chi tiết.',
-      productName: 'Bình Gốm Sa Mộc Cổ Điển',
-    },
-  },
-  {
-    id: 'USR-0198',
-    code: 'USR-0198',
-    name: 'Hoàng Đình Long',
-    email: 'long.hd@gommoc.vn',
-    phone: '+84 966 332 119',
-    role: 'STAFF',
-    avatar: null,
-    isActive: true,
-    tier: 'Nghệ Nhân Điều Phối Men',
-    accumulatedSpend: 4100000,
-    createdAt: '2023-12-10T14:30:00Z',
-    address: 'Khu Lò Nung Củi Cổ, Bát Tràng, Hà Nội',
-    _count: {
-      orders: 5,
-      reviews: 2,
-      addresses: 1,
-    },
-    recentOrder: {
-      code: '#ORD-240801-0198',
-      status: 'Đã hoàn tất',
-      productName: 'Khay Trà Sa Thạch Mộc',
-      spec: 'Kích thước 30x50cm',
-      amount: 1950000,
-      image:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuB0u4qQNCYo7iywnGg8QIyU_Pm9B35KqFV51gzL341vqqSqzS6OBoo-SKrDWzJQLwG6MjjsscmtphXyl64luzwcktYUI2iFn3_73-iI8XEGix6zPsdUSyykrPkSo9ZONAumY4rNvuY69QHTWzDnBxxpRLP3ZZBLOy2amH_7lpXZ6gdAr624I2s1AIAtCAQMrO7rVkjPTJrQzu-wSo4KYNfeBr9QhXjgOTaBCQ9g6YrJ',
-    },
-    recentReview: {
-      rating: 5,
-      date: '10/08/2024',
-      comment: 'Thoát nước nhanh, đá sa thạch không bám cặn trà sau thời gian dài sử dụng.',
-      productName: 'Khay Trà Sa Thạch',
-    },
-  },
-];
-
-// Hàm trích xuất 2 ký tự đầu viết hoa làm Avatar Initials
 const getInitials = (name) => {
   if (!name) return 'GM';
   const parts = name.trim().split(' ');
@@ -302,12 +61,12 @@ export const AdminUsersPage = () => {
   const selectedRole = userFilters?.role || '';
   const selectedStatus = userFilters?.status || '';
 
-  const setSelectedRole = (val) => setUserFilters((prev) => ({ ...prev, role: val }));
-  const setSelectedStatus = (val) => setUserFilters((prev) => ({ ...prev, status: val }));
 
   // Phân trang
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [reload, setReload] = useState(0);
 
   // Drawer xem chi tiết hồ sơ người dùng
   const [selectedUserForDrawer, setSelectedUserForDrawer] = useState(null);
@@ -318,138 +77,52 @@ export const AdminUsersPage = () => {
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
-  // Modal phân quyền vai trò (Role Assignment)
-  const [selectedUserForRole, setSelectedUserForRole] = useState(null);
-  const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
-  const [targetRole, setTargetRole] = useState('CUSTOMER');
+  const search = searchQuery.trim();
+  const isActive = selectedStatus === '' ? undefined : selectedStatus === 'ACTIVE';
+  const filters = useMemo(() => ({
+    search: search || undefined,
+    role: selectedRole || undefined,
+    isActive,
+  }), [search, selectedRole, isActive]);
 
-  // ==========================================================================
-  // TẢI DỮ LIỆU TỪ MÁY CHỦ BACKEND (GET /api/users/admin)
-  // ==========================================================================
-  const fetchUsersFromApi = async (showToastNotice = false) => {
-    setIsRefreshing(true);
-    try {
-      const params = {};
-      if (searchQuery.trim()) params.search = searchQuery.trim();
-      if (selectedRole) params.role = selectedRole;
-      if (selectedStatus !== '') params.isActive = selectedStatus;
+  useEffect(() => { setCurrentPage(1); }, [filters]);
 
-      // Backend chỉ trả dữ liệu khi có params tìm kiếm/lọc để tối ưu
-      const response = await userApi.adminGetUsers(params);
-
-      const rawList = Array.isArray(response?.data) ? response.data : response?.data?.users;
-      if (Array.isArray(rawList) && rawList.length > 0) {
-        const normalized = formatAdminUsers(rawList);
-        setUsers(normalized);
-        if (showToastNotice) toast.success(`Đã tải ${normalized.length} tài khoản người dùng từ máy chủ.`);
-      } else {
-        setUsers([]);
-      }
-    } catch (err) {
-      console.warn('Lỗi gọi API người dùng quản trị:', err?.message);
-      setUsers([]);
-      if (showToastNotice) toast.warning('Chưa kết nối được máy chủ tài khoản.');
-    } finally {
-      setIsRefreshing(false);
-      setIsLoading(false);
-    }
-  };
-
-  const filterClientUsers = () => {
-    const q = searchQuery.toLowerCase().trim();
-    const filtered = INITIAL_USERS.filter((u) => {
-      const matchSearch =
-        !q ||
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q) ||
-        u.code.toLowerCase().includes(q);
-      const matchRole = !selectedRole || u.role === selectedRole;
-      const matchStatus = !selectedStatus || String(u.isActive) === selectedStatus;
-      return matchSearch && matchRole && matchStatus;
-    });
-    setUsers(filtered);
-  };
-
-  // Debounced search & filter
   useEffect(() => {
-    const params = {};
-    if (searchQuery.trim()) params.search = searchQuery.trim();
-    if (selectedRole) params.role = selectedRole;
-    if (selectedStatus !== '') params.isActive = selectedStatus;
-
-    const hasFilter = Object.keys(params).length > 0;
-    if (hasFilter) {
-      const cached = userApi.getCachedAdminUsers(params);
-      const cachedList = Array.isArray(cached?.data) ? cached.data : cached?.data?.users;
-      if (Array.isArray(cachedList)) {
-        setUsers(formatAdminUsers(cachedList));
-        setIsLoading(false);
-      } else {
-        setIsRefreshing(true);
+    let active = true;
+    setIsRefreshing(true);
+    const timer = setTimeout(async () => {
+      try {
+        const response = await userApi.adminGetUsers({ ...filters, page: currentPage, limit: itemsPerPage });
+        if (!response.success || !Array.isArray(response.data) || !response.pagination) {
+          throw new Error('Phản hồi danh sách tài khoản không hợp lệ');
+        }
+        if (!active) return;
+        const lastPage = Math.max(1, response.pagination.totalPages);
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
+        }
+        setUsers(formatAdminUsers(response.data));
+        setTotalUsers(response.pagination.total);
+      } catch (error) {
+        if (active) {
+          setUsers([]);
+          setTotalUsers(0);
+          toast.error(error.response?.data?.message || 'Không thể tải danh sách tài khoản.');
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
-    }
-    const timer = setTimeout(() => {
-      if (hasFilter) {
-        fetchUsersFromApi(false);
-      } else {
-        setUsers(INITIAL_USERS);
-        setIsLoading(false);
-        setIsRefreshing(false);
-      }
-      setCurrentPage(1);
     }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [filters, currentPage, reload, toast]);
 
-    return () => clearTimeout(timer);
-  }, [searchQuery, selectedRole, selectedStatus]);
+  const totalPages = Math.max(1, Math.ceil(totalUsers / itemsPerPage));
+  const paginatedUsers = users;
 
-  // ==========================================================================
-  // TÍNH TOÁN 4 BENTO KPI SUMMARY METRICS
-  // ==========================================================================
-  const metrics = useMemo(() => {
-    const totalCount = 342; // Giả lập quy mô toàn xưởng
-    const activeCustomers = users.filter((u) => u.role === 'CUSTOMER').length;
-    const staffAndAdmins = users.filter((u) => u.role === 'STAFF' || u.role === 'ADMIN').length;
-    const lockedCount = users.filter((u) => !u.isActive).length;
-
-    return {
-      totalCount,
-      activeCustomers,
-      staffAndAdmins,
-      lockedCount: String(lockedCount).padStart(2, '0'),
-    };
-  }, [users]);
-
-  // ==========================================================================
-  // LỌC DANH SÁCH & PHÂN TRANG CLIENT
-  // ==========================================================================
-  const filteredUsers = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return users.filter((user) => {
-      const matchSearch =
-        !q ||
-        user.name.toLowerCase().includes(q) ||
-        user.email.toLowerCase().includes(q) ||
-        user.id.toLowerCase().includes(q) ||
-        user.code.toLowerCase().includes(q);
-      const matchRole = !selectedRole || user.role === selectedRole;
-      let matchStatus = true;
-      if (selectedStatus === 'true' || selectedStatus === 'ACTIVE') {
-        matchStatus = user.isActive === true;
-      } else if (selectedStatus === 'false' || selectedStatus === 'LOCKED') {
-        matchStatus = user.isActive === false;
-      }
-      return matchSearch && matchRole && matchStatus;
-    });
-  }, [users, searchQuery, selectedRole, selectedStatus]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / itemsPerPage));
-  const paginatedUsers = useMemo(() => {
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    return filteredUsers.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredUsers, currentPage]);
-
-  // Cửa sổ phân trang thu gọn thông minh (Sliding window pagination)
   const paginationPages = useMemo(() => {
     if (totalPages <= 7) {
       return Array.from({ length: totalPages }, (_, i) => i + 1);
@@ -470,7 +143,7 @@ export const AdminUsersPage = () => {
       status: '',
     });
     setCurrentPage(1);
-    setUsers(INITIAL_USERS);
+    setReload(value => value + 1);
     toast.info('Đã làm mới bộ lọc và khôi phục danh sách khách hàng.');
   };
 
@@ -499,84 +172,52 @@ export const AdminUsersPage = () => {
     setIsStatusModalOpen(true);
   };
 
+  const applyConfirmedUserChange = (data) => {
+    setSelectedUserForDrawer((user) => {
+      if (user?.id !== data.id) return user;
+      const [updated] = formatAdminUsers([{ ...user, ...data, phone: null }]);
+      return { ...updated, phone: user.phone };
+    });
+    setReload(value => value + 1);
+  };
+
   const handleConfirmToggleStatus = async () => {
-    if (!selectedUserForStatus) return;
-
+    if (!selectedUserForStatus || isUpdatingStatus) return;
+    const { id, isActive } = selectedUserForStatus;
     setIsUpdatingStatus(true);
-    const targetId = selectedUserForStatus.id;
-    const nextStatus = !selectedUserForStatus.isActive;
-    const userName = selectedUserForStatus.name;
-
     try {
-      await userApi.adminUpdateUserStatus(targetId, nextStatus);
-      toast.success(
-        nextStatus
-          ? `Đã mở khóa tài khoản thành công cho: ${userName}`
-          : `Đã khóa tài khoản thành công cho: ${userName}`
-      );
-    } catch (err) {
-      // Backend phản hồi hoặc chạy optimistic fallback
-      const errorMsg = err?.response?.data?.message || err?.message;
-      if (errorMsg && errorMsg.includes('ADMIN')) {
-        toast.error('Không được phép khóa tài khoản Quản trị viên (ADMIN)!');
-        setIsUpdatingStatus(false);
-        setIsStatusModalOpen(false);
-        return;
+      const result = await userApi.adminUpdateUserStatus(id, !isActive);
+      if (!result.success || result.data?.id !== id || result.data.isActive !== !isActive) {
+        throw new Error('Phản hồi cập nhật tài khoản không hợp lệ.');
       }
-      toast.info(
-        nextStatus
-          ? `(Mô phỏng) Đã khôi phục hoạt động cho: ${userName}`
-          : `(Mô phỏng) Đã tạm khóa quyền truy cập của: ${userName}`
-      );
+      applyConfirmedUserChange(result.data);
+      toast.success(isActive ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
+      setIsStatusModalOpen(false);
+      setSelectedUserForStatus(null);
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || 'Cập nhật tài khoản thất bại.');
+    } finally {
+      setIsUpdatingStatus(false);
     }
-
-    // Cập nhật state trực tiếp
-    setUsers((prev) =>
-      prev.map((u) => (u.id === targetId ? { ...u, isActive: nextStatus } : u))
-    );
-
-    if (selectedUserForDrawer && selectedUserForDrawer.id === targetId) {
-      setSelectedUserForDrawer((prev) => ({ ...prev, isActive: nextStatus }));
-    }
-
-    setIsUpdatingStatus(false);
-    setIsStatusModalOpen(false);
-    setSelectedUserForStatus(null);
   };
 
-  // ==========================================================================
-  // PHÂN QUYỀN VAI TRÒ (STAFF / ADMIN / CUSTOMER)
-  // ==========================================================================
-  const handleOpenRoleModal = (user) => {
-    setSelectedUserForRole(user);
-    setTargetRole(user.role);
-    setIsRoleModalOpen(true);
-  };
-
-  const handleSaveRole = () => {
-    if (!selectedUserForRole) return;
-
-    const targetId = selectedUserForRole.id;
-    setUsers((prev) =>
-      prev.map((u) => (u.id === targetId ? { ...u, role: targetRole } : u))
-    );
-
-    if (selectedUserForDrawer && selectedUserForDrawer.id === targetId) {
-      setSelectedUserForDrawer((prev) => ({ ...prev, role: targetRole }));
+  const handleExportExcel = async () => {
+    const exported = [];
+    try {
+      let totalPages;
+      for (let page = 1; page === 1 || page <= totalPages; page++) {
+        const result = await userApi.adminGetUsers({ ...filters, page, limit: 100 });
+        if (!result.success || !Array.isArray(result.data) || !result.pagination) {
+          throw new Error('Phản hồi danh sách tài khoản không hợp lệ');
+        }
+        exported.push(...formatAdminUsers(result.data));
+        totalPages = result.pagination.totalPages;
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Không thể xuất danh sách tài khoản.');
+      return;
     }
-
-    toast.success(
-      `Đã cập nhật vai trò ${targetRole} cho hội viên "${selectedUserForRole.name}".`
-    );
-    setIsRoleModalOpen(false);
-    setSelectedUserForRole(null);
-  };
-
-  // ==========================================================================
-  // XUẤT DỮ LIỆU EXCEL / CSV HỘI VIÊN CHUẨN UTF-8
-  // ==========================================================================
-  const handleExportExcel = () => {
-    if (filteredUsers.length === 0) {
+    if (exported.length === 0) {
       toast.warning('Không có dữ liệu tài khoản phù hợp để xuất.');
       return;
     }
@@ -595,7 +236,7 @@ export const AdminUsersPage = () => {
       'Ngày Tham Gia',
     ];
 
-    const rows = filteredUsers.map((u) => [
+    const rows = exported.map((u) => [
       u.code,
       `"${u.name}"`,
       u.email,
@@ -623,7 +264,7 @@ export const AdminUsersPage = () => {
     link.click();
     document.body.removeChild(link);
 
-    toast.success(`Đã xuất danh sách ${filteredUsers.length} tài khoản hội viên (.csv) thành công!`);
+    toast.success(`Đã xuất danh sách ${exported.length} tài khoản hội viên (.csv) thành công!`);
   };
 
   return (
@@ -637,7 +278,7 @@ export const AdminUsersPage = () => {
             Quản Lý Khách Hàng &amp; Tài Khoản
           </h1>
           <p className="max-w-2xl text-xs md:text-sm text-on-surface-variant font-body mt-1 leading-relaxed">
-            Quản lý hồ sơ hội viên trà đạo, nghệ nhân xưởng nung và phân quyền tài khoản hệ thống.
+            Xem hồ sơ hội viên, nghệ nhân và quản lý trạng thái tài khoản.
           </p>
         </div>
 
@@ -670,7 +311,7 @@ export const AdminUsersPage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/20 font-body">
-              {(isLoading || isRefreshing) && paginatedUsers.length === 0 ? (
+              {isLoading || isRefreshing ? (
                 <TableSkeletonRows
                   rows={5}
                   cols={5}
@@ -694,17 +335,13 @@ export const AdminUsersPage = () => {
                   </td>
                 </tr>
               ) : (
-                paginatedUsers.map((user, idx) => {
+                paginatedUsers.map((user) => {
                   const roleName =
                     user.role === 'ADMIN'
                       ? 'Quản Trị Viên'
                       : user.role === 'STAFF'
                       ? 'Nghệ Nhân'
                       : 'Khách Hàng';
-
-                  // Row background alternating
-                  const rowBg =
-                    idx % 2 === 1 ? 'bg-surface-container-low/20' : 'bg-surface-container-lowest';
 
                   return (
                     <tr
@@ -768,17 +405,6 @@ export const AdminUsersPage = () => {
                             </span>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleOpenRoleModal(user)}
-                            title="Phân quyền vai trò (Role)"
-                            aria-label="Phân quyền vai trò (Role)"
-                            className="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <span className="material-symbols-outlined text-[17px]">
-                              manage_accounts
-                            </span>
-                          </button>
 
                           {user.isActive ? (
                             <button
@@ -822,15 +448,15 @@ export const AdminUsersPage = () => {
           <div className="shrink-0 whitespace-nowrap">
             Hiển thị{' '}
             <span className="font-semibold text-on-surface">
-              {filteredUsers.length === 0
+              {totalUsers === 0
                 ? '0'
                 : `${((currentPage - 1) * itemsPerPage + 1).toLocaleString('vi-VN')} - ${Math.min(
                     currentPage * itemsPerPage,
-                    filteredUsers.length
+                    totalUsers
                   ).toLocaleString('vi-VN')}`}
             </span>{' '}
             trong tổng số{' '}
-            <span className="font-semibold text-on-surface">{filteredUsers.length.toLocaleString('vi-VN')}</span> tài khoản
+            <span className="font-semibold text-on-surface">{totalUsers.toLocaleString('vi-VN')}</span> tài khoản
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1110,12 +736,6 @@ export const AdminUsersPage = () => {
             {/* Drawer Footer Actions */}
             <div className="p-4 bg-surface-container-low border-t border-outline-variant/30 flex items-center gap-3">
               <button
-                onClick={() => handleOpenRoleModal(selectedUserForDrawer)}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold tracking-wide transition-colors border border-outline-variant/30"
-              >
-                Phân Quyền Vai Trò
-              </button>
-              <button
                 onClick={handleCloseDrawer}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold tracking-wide transition-colors shadow-sm"
               >
@@ -1208,149 +828,6 @@ export const AdminUsersPage = () => {
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* 8. MODAL: PHÂN QUYỀN VAI TRÒ (ROLE ASSIGNMENT)           */}
-      {/* ========================================================= */}
-      {isRoleModalOpen && selectedUserForRole && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-inverse-surface/40 backdrop-blur-xs transition-opacity animate-fadeIn"
-            onClick={() => setIsRoleModalOpen(false)}
-          />
-
-          <div className="relative bg-surface-container-lowest max-w-md w-full rounded-2xl p-6 shadow-2xl space-y-4 z-10 border border-outline-variant/40 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[22px]">
-                  admin_panel_settings
-                </span>
-                <h3 className="font-headline text-lg font-bold text-on-surface">
-                  Phân Quyền Vai Trò
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsRoleModalOpen(false)}
-                className="text-on-surface-variant hover:text-on-surface"
-              >
-                <span className="material-symbols-outlined text-[18px]">close</span>
-              </button>
-            </div>
-
-            <p className="text-xs text-on-surface-variant leading-relaxed">
-              Thiết lập quyền truy cập cho thành viên{' '}
-              <strong className="text-on-surface font-semibold">
-                {selectedUserForRole.name}
-              </strong>{' '}
-              ({selectedUserForRole.email}):
-            </p>
-
-            <div className="space-y-2">
-              <label
-                className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                  targetRole === 'CUSTOMER'
-                    ? 'border-primary bg-primary/5 text-on-surface'
-                    : 'border-outline-variant/40 hover:bg-surface-container-low'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="roleOption"
-                    value="CUSTOMER"
-                    checked={targetRole === 'CUSTOMER'}
-                    onChange={() => setTargetRole('CUSTOMER')}
-                    className="text-primary focus:ring-primary"
-                  />
-                  <div>
-                    <span className="font-bold text-xs block text-on-surface">
-                      CUSTOMER (Khách Thưởng Lãm)
-                    </span>
-                    <span className="text-[11px] text-on-surface-variant">
-                      Mua sắm, đặt tác phẩm gốm sứ, gửi đánh giá, theo dõi hành trình đơn hàng.
-                    </span>
-                  </div>
-                </div>
-              </label>
-
-              <label
-                className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                  targetRole === 'STAFF'
-                    ? 'border-purple-600 bg-purple-50 text-on-surface'
-                    : 'border-outline-variant/40 hover:bg-surface-container-low'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="roleOption"
-                    value="STAFF"
-                    checked={targetRole === 'STAFF'}
-                    onChange={() => setTargetRole('STAFF')}
-                    className="text-purple-600 focus:ring-purple-600"
-                  />
-                  <div>
-                    <span className="font-bold text-xs block text-purple-900">
-                      STAFF (Nhân Viên / Điều Phối)
-                    </span>
-                    <span className="text-[11px] text-purple-800">
-                      Quản lý kho tác phẩm, đóng gói và điều phối vận chuyển.
-                    </span>
-                  </div>
-                </div>
-              </label>
-
-              <label
-                className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                  targetRole === 'ADMIN'
-                    ? 'border-primary bg-primary-fixed text-on-surface'
-                    : 'border-outline-variant/40 hover:bg-surface-container-low'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="roleOption"
-                    value="ADMIN"
-                    checked={targetRole === 'ADMIN'}
-                    onChange={() => setTargetRole('ADMIN')}
-                    className="text-primary focus:ring-primary"
-                  />
-                  <div>
-                    <span className="font-bold text-xs block text-on-primary-fixed">
-                      ADMIN (Ban Quản Trị Cấp Cao)
-                    </span>
-                    <span className="text-[11px] text-on-primary-fixed-variant">
-                      Toàn quyền điều hành xưởng gốm, quản trị tài khoản, cấu hình hệ sinh thái.
-                    </span>
-                  </div>
-                </div>
-              </label>
-            </div>
-
-            <div className="p-3 bg-surface-container-low rounded-xl text-[11px] text-on-surface-variant leading-relaxed border border-outline-variant/30">
-              <span className="font-bold text-primary block mb-0.5">Lưu ý bảo mật RBAC:</span>
-              Mọi thay đổi vai trò hệ thống sẽ được ghi nhật ký kiểm toán (Audit Trail) và yêu cầu xác thực phiên đăng nhập an toàn.
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsRoleModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-on-surface bg-surface-container-low hover:bg-surface-container transition-colors border border-outline-variant/30"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveRole}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-on-primary bg-primary hover:bg-primary-container transition-colors shadow-sm"
-              >
-                Lưu Thay Đổi Vai Trò
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

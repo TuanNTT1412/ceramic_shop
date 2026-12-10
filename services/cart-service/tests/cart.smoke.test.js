@@ -17,6 +17,10 @@ test('Cart has public health, protects customer routes and validates internal cl
   }
   const path = base + '/internal/checkout/claims';
   assert.equal((await fetch(path, { method: 'POST' })).status, 401);
+  assert.equal((await fetch(path + '/stale')).status, 401);
+  assert.equal((await fetch(path + '/stale?afterId=', {
+    headers: { 'X-Internal-Service-Key': process.env.INTERNAL_SERVICE_KEY },
+  })).status, 400);
   const invalid = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Internal-Service-Key': process.env.INTERNAL_SERVICE_KEY },

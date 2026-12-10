@@ -82,7 +82,25 @@ async function getUserAddressById(userId, addressId) {
   });
 }
 
+async function getUserStats() {
+  const rows = await prisma.user.groupBy({ by: ['role', 'isActive'], _count: { _all: true } });
+  const stats = { totalUsers: 0, totalCustomers: 0, totalStaff: 0, activeCustomers: 0, lockedCount: 0 };
+  for (const row of rows) {
+    const count = row._count._all;
+    stats.totalUsers += count;
+    if (!row.isActive) stats.lockedCount += count;
+    if (row.role === 'CUSTOMER') {
+      stats.totalCustomers += count;
+      if (row.isActive) stats.activeCustomers += count;
+    } else {
+      stats.totalStaff += count;
+    }
+  }
+  return stats;
+}
+
 module.exports = {
+  getUserStats,
   verifyAccessToken,
   getUserById,
   getUsersByIds,

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { orderApi, returnApi } from '../../api';
-import { formatCurrency, formatDate } from '../../utils/format';
+import { formatCurrency } from '../../utils/format';
 import { useToast } from '../../context';
 import { RETURN_REASONS, ROUTES } from '../../constants';
 
@@ -14,7 +14,7 @@ export const ReturnRequestPage = () => {
 
   const [isLoading, setIsLoading] = useState(true);
   const [order, setOrder] = useState(null);
-  const [lockedDetailIds, setLockedDetailIds] = useState([]);
+  const [eligibleDetailIds, setEligibleDetailIds] = useState([]);
   const [selectedDetailId, setSelectedDetailId] = useState('');
   const [reason, setReason] = useState(RETURN_REASONS[0].value);
   const [customerNote, setCustomerNote] = useState('');
@@ -24,14 +24,15 @@ export const ReturnRequestPage = () => {
   const [createdResult, setCreatedResult] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
 
+  const captureUrl = createdResult?.captureUrl;
   const aiOrigin = useMemo(() => {
-    if (!createdResult?.captureUrl) return null;
+    if (!captureUrl) return null;
     try {
-      return new URL(createdResult.captureUrl).origin;
+      return new URL(captureUrl).origin;
     } catch {
       return null;
     }
-  }, [createdResult?.captureUrl]);
+  }, [captureUrl]);
 
   const isAiDone =
     aiStatus?.pipeline_status === 'ready' || aiStatus?.pipeline_status === 'done';
@@ -95,65 +96,67 @@ export const ReturnRequestPage = () => {
       return;
     }
 
+    let active = true;
     const fetchOrder = async () => {
+      setIsLoading(true);
+      setEligibleDetailIds([]);
+      setSelectedDetailId('');
       try {
-        setIsLoading(true);
-        const [res, myReturnsRes] = await Promise.all([
+        const [orderResponse, eligibility] = await Promise.all([
           orderApi.getMyOrderDetail(orderId),
-          returnApi.getMyReturns().catch(() => null),
+          returnApi.getEligibleItems(),
         ]);
-        const orderData = res.data?.data || res.data;
-        if (!orderData) {
-          toast.error('Không tìm thấy thông tin đơn hàng');
-          navigate(ROUTES.MY_ORDERS);
-          return;
+        if (!orderResponse.success || !orderResponse.data || !eligibility.success || !Array.isArray(eligibility.data)) {
+          throw new Error('Phản hồi điều kiện đổi trả không hợp lệ');
         }
-
+        if (!active) return;
+        const orderData = orderResponse.data;
         if (orderData.orderStatus !== 'COMPLETED') {
-          toast.warning('Chỉ các đơn hàng đã giao thành công mới được yêu cầu đổi trả');
+          toast.warning('Chỉ đơn hàng đã giao thành công mới được yêu cầu đổi trả.');
           navigate(ROUTES.MY_ORDERS);
           return;
         }
 
-        const lockedIds = Array.isArray(myReturnsRes?.data)
-          ? myReturnsRes.data
-              .filter((r) => r.orderId === orderId && ['TICKET_SUBMITTED', 'APPROVED'].includes(r.status))
-              .map((r) => r.orderDetailId)
-          : [];
-        setLockedDetailIds(lockedIds);
+        const eligibleIds = eligibility.data
+          .filter((item) => item.orderId === orderData.id)
+          .map((item) => item.orderDetailId);
         setOrder(orderData);
-
-        const isSelectable = (d) => d.product?.isReturnable === true && !lockedIds.includes(d.id);
-        const preferred = preferredDetailId
-          ? orderData.orderDetails?.find((d) => d.id === preferredDetailId && isSelectable(d))
-          : null;
-        const firstReturnable = preferred || orderData.orderDetails?.find(isSelectable);
-        if (firstReturnable) {
-          setSelectedDetailId(firstReturnable.id);
-        } else {
-          setSelectedDetailId(null);
-        }
-      } catch (err) {
-        console.error('Lỗi khi tải chi tiết đơn hàng:', err);
-        toast.error(err.response?.data?.message || 'Không thể tải đơn hàng để đổi trả');
+        setEligibleDetailIds(eligibleIds);
+        setSelectedDetailId(eligibleIds.includes(preferredDetailId) ? preferredDetailId : eligibleIds[0] || '');
+      } catch (error) {
+        if (!active) return;
+        toast.error(error.response?.data?.message || 'Không thể kiểm tra điều kiện đổi trả.');
         navigate(ROUTES.MY_ORDERS);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     fetchOrder();
-  }, [orderId, navigate, toast]);
+    return () => { active = false; };
+  }, [orderId, preferredDetailId, navigate, toast]);
 
   const handleSubmitReturn = async (e) => {
     e.preventDefault();
-    if (!selectedDetailId) {
+    if (isSubmitting) return;
+    if (!eligibleDetailIds.includes(selectedDetailId)) {
       toast.error('Vui lòng chọn một tác phẩm bạn muốn yêu cầu trả');
       return;
     }
 
     try {
       setIsSubmitting(true);
+      const eligibility = await returnApi.getEligibleItems();
+      if (!eligibility.success || !Array.isArray(eligibility.data)) {
+        throw new Error('Không thể xác minh điều kiện đổi trả.');
+      }
+      const eligibleIds = eligibility.data.filter((item) => item.orderId === orderId).map((item) => item.orderDetailId);
+      setEligibleDetailIds(eligibleIds);
+      if (!eligibleIds.includes(selectedDetailId)) {
+        setSelectedDetailId('');
+        toast.warning('Sản phẩm đã hết hạn hoặc không còn đủ điều kiện đổi trả.');
+        return;
+      }
       const res = await returnApi.initiateReturn({
         orderId,
         orderDetailId: selectedDetailId,
@@ -161,13 +164,13 @@ export const ReturnRequestPage = () => {
         customerNote: customerNote.trim() || undefined,
       });
 
-      const resData = res.data?.data || res.data;
-      setCreatedResult(resData);
+      if (!res.success || !res.data?.returnRequest) throw new Error('Phản hồi tạo yêu cầu đổi trả không hợp lệ.');
+      setCreatedResult(res.data);
       toast.success('Khởi tạo yêu cầu trả hàng thành công! Vui lòng quét mã QR để giám định ảnh.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       console.error('Lỗi khi gửi yêu cầu đổi trả:', err);
-      toast.error(err.response?.data?.message || 'Có lỗi xảy ra khi tạo yêu cầu đổi trả');
+      toast.error(err.response?.data?.message || err.message || 'Có lỗi xảy ra khi tạo yêu cầu đổi trả');
     } finally {
       setIsSubmitting(false);
     }
@@ -445,7 +448,7 @@ export const ReturnRequestPage = () => {
               </button>
             </div>
           </div>
-        ) : !order.orderDetails?.some((d) => d.product?.isReturnable === true) ? (
+        ) : eligibleDetailIds.length === 0 && !order.orderDetails?.some((d) => d.product?.isReturnable === true) ? (
           <div className="bg-white dark:bg-[var(--dark-bg-card)] rounded-2xl shadow-sm border border-outline-variant/40 dark:border-[var(--dark-border)] p-8 sm:p-12 text-center space-y-4 animate-fadeIn">
             <div className="w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 flex items-center justify-center mx-auto">
               <span className="material-symbols-outlined text-3xl">info</span>
@@ -465,16 +468,16 @@ export const ReturnRequestPage = () => {
               <span>Quay Về Danh Sách Đơn Hàng</span>
             </button>
           </div>
-        ) : !order.orderDetails?.some((d) => d.product?.isReturnable === true && !lockedDetailIds.includes(d.id)) ? (
+        ) : eligibleDetailIds.length === 0 ? (
           <div className="bg-white dark:bg-[var(--dark-bg-card)] rounded-2xl shadow-sm border border-outline-variant/40 dark:border-[var(--dark-border)] p-8 sm:p-12 text-center space-y-4 animate-fadeIn">
             <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 flex items-center justify-center mx-auto">
               <span className="material-symbols-outlined text-3xl">assignment_turned_in</span>
             </div>
             <h3 className="font-headline text-xl font-bold text-on-surface dark:text-[#FAF3EA]">
-              Đã Gửi Yêu Cầu Cho Toàn Bộ Sản Phẩm Đủ Điều Kiện
+              Không Có Sản Phẩm Đủ Điều Kiện Đổi Trả
             </h3>
             <p className="text-xs sm:text-sm text-on-surface-variant dark:text-[#FAF3EA] max-w-md mx-auto leading-relaxed">
-              Tất cả các tác phẩm áp dụng đổi trả trong đơn hàng này đều đã có phiếu đang chờ duyệt hoặc đã được duyệt hoàn tiền. Quý khách có thể theo dõi tiến độ tại tab Trả hàng / Hoàn tiền.
+              Đơn hàng có thể đã quá thời hạn đổi trả hoặc sản phẩm đã có yêu cầu đang xử lý hay đã được duyệt. Quý khách có thể xem tiến độ tại mục Trả hàng / Hoàn tiền.
             </p>
             <button
               type="button"
@@ -504,8 +507,7 @@ export const ReturnRequestPage = () => {
 
               <div className="grid grid-cols-1 gap-3">
                 {order.orderDetails?.map((detail) => {
-                  const isLocked = lockedDetailIds.includes(detail.id);
-                  const isReturnable = detail.product?.isReturnable === true && !isLocked;
+                  const isReturnable = eligibleDetailIds.includes(detail.id);
                   const isSelected = selectedDetailId === detail.id;
                   const primaryImage =
                     detail.variant?.images?.find((img) => img.isPrimary)?.imageUrl ||
@@ -553,8 +555,8 @@ export const ReturnRequestPage = () => {
                         </p>
                         {!isReturnable && (
                           <span className="inline-block mt-1 text-[11px] text-amber-700 dark:text-amber-400 font-medium italic">
-                            {isLocked
-                              ? '* Tác phẩm này đã có yêu cầu đổi trả đang xử lý / đã duyệt'
+                            {detail.product?.isReturnable === true
+                              ? '* Tác phẩm này hiện không đủ điều kiện đổi trả'
                               : '* Tác phẩm độc bản / không thuộc diện đổi trả'}
                           </span>
                         )}
@@ -633,7 +635,7 @@ export const ReturnRequestPage = () => {
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !selectedDetailId}
+                disabled={isSubmitting || !eligibleDetailIds.includes(selectedDetailId)}
                 className="px-6 py-3 rounded-xl bg-primary hover:bg-primary-hover active:scale-98 text-white text-xs font-semibold shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
               >
                 {isSubmitting ? (

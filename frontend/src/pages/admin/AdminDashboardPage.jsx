@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ROUTES } from '../../constants';
 import { useAuth } from '../../context';
 import { Skeleton } from '../../components/ui';
-import { orderApi, productApi, categoryApi, reviewApi, userApi } from '../../api';
+import { orderApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/format';
 
 const INITIAL_DASHBOARD_STATS = {
@@ -42,219 +42,28 @@ const INITIAL_DASHBOARD_STATS = {
 export const AdminDashboardPage = () => {
   const { isAdmin } = useAuth();
   const [isLoading, setIsLoading] = useState(() => !orderApi.getCachedDashboardSummary());
-
-  // Dữ liệu tổng hợp từ các API Backend thực tế
-  const [stats, setStats] = useState(
-    () => orderApi.getCachedDashboardSummary() || INITIAL_DASHBOARD_STATS
-  );
+  const [hasError, setHasError] = useState(false);
+  const [stats, setStats] = useState(() => orderApi.getCachedDashboardSummary() || INITIAL_DASHBOARD_STATS);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const fetchDashboardData = async () => {
-      if (!orderApi.getCachedDashboardSummary()) {
-        setIsLoading(true);
-      }
-      try {
-        // 1. Gọi API thống kê chuyên biệt từ Backend (GET /orders/admin/stats)
-        try {
-          const statsRes = await orderApi.adminGetDashboardStats();
-          if (!isMounted) return;
-          if (statsRes?.data?.data) {
-            const d = statsRes.data.data;
-            const summary = {
-              revenueThisWeek: d.revenueThisWeek || 0,
-              grossRevenueThisWeek: d.grossRevenueThisWeek || 0,
-              refundThisWeek: d.refundThisWeek || 0,
-              totalOrders: d.totalOrders || 0,
-              completedOrders: d.completedOrders || 0,
-              pendingOrders: d.pendingOrders || 0,
-              shippingOrders: d.shippingOrders || 0,
-              pickupOrders: d.pickupOrders || 0,
-              recentOrders: d.recentOrders || [],
-              totalProducts: d.totalProducts || 0,
-              activeProducts: d.activeProducts || 0,
-              totalVariants: d.totalProducts || 0,
-              lowStockVariants: 0,
-              totalCategories: d.totalCategories || 0,
-              topCategoryName: null,
-              totalReviews: d.totalReviews || 0,
-              averageRating: null,
-              pendingReplyReviews: 0,
-              totalUsers: d.totalUsers || 0,
-              totalCustomers: d.totalUsers || 0,
-              totalStaff: 0,
-            };
-            orderApi.setCachedDashboardSummary(summary);
-            setStats(summary);
-            setIsLoading(false);
-            return;
-          }
-        } catch {
-          // Fallback sang tổng hợp qua các API quản trị nếu cần
-        }
-
-        // 2. Gọi song song các API quản trị hiện có của hệ thống
-        const [ordersRes, productsRes, categoriesRes, reviewsRes, usersRes] = await Promise.allSettled([
-          orderApi.adminGetAllOrders(),
-          productApi.adminGetProducts({ limit: 100 }),
-          categoryApi.getCategories(),
-          reviewApi.getAllReviews({ limit: 100 }),
-          isAdmin ? userApi.adminGetUsers() : null,
-        ]);
-
-        if (!isMounted) return;
-
-        // 1. Xử lý Đơn hàng & Doanh thu
-        let ordersList = [];
-        if (ordersRes.status === 'fulfilled') {
-          const raw = ordersRes.value?.data;
-          ordersList = Array.isArray(raw) ? raw : raw?.orders || [];
-        }
-
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-
-        let revenueThisWeek = 0;
-        let completedCount = 0;
-        let pendingCount = 0;
-        let shippingCount = 0;
-        let pickupCount = 0;
-
-        ordersList.forEach((order) => {
-          const orderDate = new Date(order.createdAt || 0);
-          const isDeliveredOrCompleted =
-            order.orderStatus === 'DELIVERED' ||
-            order.orderStatus === 'COMPLETED' ||
-            order.paymentStatus === 'PAID';
-
-          if (isDeliveredOrCompleted && orderDate >= oneWeekAgo) {
-            revenueThisWeek += Number(order.totalAmount || 0);
-          }
-
-          if (order.orderStatus === 'DELIVERED' || order.orderStatus === 'COMPLETED') {
-            completedCount++;
-          }
-          if (order.orderStatus === 'PENDING') {
-            pendingCount++;
-          }
-          if (order.orderStatus === 'SHIPPING') {
-            shippingCount++;
-          }
-          if (order.deliveryType === 'PICKUP') {
-            pickupCount++;
-          }
-        });
-
-        // 2. Xử lý Sản phẩm & Biến thể SKU
-        let productsList = [];
-        if (productsRes.status === 'fulfilled') {
-          const raw = productsRes.value?.data;
-          productsList = Array.isArray(raw) ? raw : raw?.products || [];
-        }
-
-        let totalVariantsCount = 0;
-        let lowStockCount = 0;
-        let activeProductsCount = 0;
-
-        productsList.forEach((prod) => {
-          if (prod.isActive) activeProductsCount++;
-          const variants = prod.variants || [];
-          totalVariantsCount += variants.length;
-          variants.forEach((v) => {
-            if ((v.stockQuantity ?? 0) <= 5) {
-              lowStockCount++;
-            }
-          });
-        });
-
-        // 3. Xử lý Danh mục
-        let categoriesList = [];
-        if (categoriesRes.status === 'fulfilled') {
-          const raw = categoriesRes.value?.data;
-          categoriesList = Array.isArray(raw) ? raw : raw?.categories || [];
-        }
-
-        // Tìm danh mục nhiều sản phẩm nhất
-        let topCat = null;
-        let maxProdCount = -1;
-        categoriesList.forEach((cat) => {
-          const pCount = cat._count?.products ?? (cat.products?.length || 0);
-          if (pCount > maxProdCount) {
-            maxProdCount = pCount;
-            topCat = cat.name;
-          }
-        });
-
-        // 4. Xử lý Đánh giá
-        let reviewsList = [];
-        if (reviewsRes.status === 'fulfilled') {
-          const raw = reviewsRes.value?.data;
-          reviewsList = Array.isArray(raw) ? raw : raw?.reviews || [];
-        }
-
-        let totalRatingSum = 0;
-        let pendingReplyCount = 0;
-        reviewsList.forEach((r) => {
-          totalRatingSum += Number(r.rating || 0);
-          if (!r.adminReply) pendingReplyCount++;
-        });
-
-        const avgRating =
-          reviewsList.length > 0 ? (totalRatingSum / reviewsList.length).toFixed(1) : null;
-
-        // 5. Xử lý Người dùng
-        let usersList = [];
-        let hasUserData = false;
-        if (usersRes.status === 'fulfilled') {
-          const raw = usersRes.value?.data;
-          const uList = Array.isArray(raw) ? raw : raw?.users || [];
-          if (uList.length > 0) {
-            usersList = uList;
-            hasUserData = true;
-          }
-        }
-
-        const fallbackSummary = {
-          revenueThisWeek,
-          totalOrders: ordersList.length,
-          completedOrders: completedCount,
-          pendingOrders: pendingCount,
-          shippingOrders: shippingCount,
-          pickupOrders: pickupCount,
-          recentOrders: ordersList.slice(0, 5),
-
-          totalProducts: productsList.length,
-          activeProducts: activeProductsCount,
-          totalVariants: totalVariantsCount,
-          lowStockVariants: lowStockCount,
-
-          totalCategories: categoriesList.length,
-          topCategoryName: topCat,
-
-          totalReviews: reviewsList.length,
-          averageRating: avgRating,
-          pendingReplyReviews: pendingReplyCount,
-
-          totalUsers: hasUserData ? usersList.length : null,
-          totalCustomers: hasUserData ? usersList.filter((u) => u.role === 'CUSTOMER').length : null,
-          totalStaff: hasUserData ? usersList.filter((u) => u.role !== 'CUSTOMER').length : null,
-        };
-        orderApi.setCachedDashboardSummary(fallbackSummary);
-        setStats(fallbackSummary);
-      } catch (err) {
-        console.warn('Lỗi khi tải dữ liệu bảng điều khiển:', err?.message);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-
-    fetchDashboardData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isAdmin]);
+    let active = true;
+    orderApi.adminGetDashboardStats().then(({ success, data }) => {
+      if (!success || !data) throw new Error('Dashboard response is missing');
+      if (!active) return;
+      const summary = {
+        ...INITIAL_DASHBOARD_STATS,
+        ...data,
+        averageRating: data.averageRating == null ? null : data.averageRating.toFixed(1),
+      };
+      orderApi.setCachedDashboardSummary(summary);
+      setStats(summary);
+    }).catch(() => {
+      if (active) setHasError(true);
+    }).finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="flex flex-col gap-8 animate-fadeIn pb-16">
@@ -281,6 +90,8 @@ export const AdminDashboardPage = () => {
       {/* ========================================================= */}
       {/* 1. KHU VỰC: DOANH THU & VẬN HÀNH ĐƠN HÀNG                  */}
       {/* ========================================================= */}
+      {hasError && <p role="alert" className="text-sm text-error">Không thể tải số liệu Dashboard. Vui lòng tải lại trang.</p>}
+
       <section className="space-y-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -677,19 +488,19 @@ export const AdminDashboardPage = () => {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-on-surface-variant">Tổng tài khoản hệ thống:</span>
                   <span className="font-bold text-on-surface text-base">
-                    {stats.totalUsers !== null ? `${stats.totalUsers} người` : 'null'}
+                    {stats.totalUsers !== null ? `${stats.totalUsers} người` : '—'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-on-surface-variant">Khách hàng (Customer):</span>
                   <span className="font-bold text-emerald-800">
-                    {stats.totalCustomers !== null ? `${stats.totalCustomers} tài khoản` : 'null'}
+                    {stats.totalCustomers !== null ? `${stats.totalCustomers} tài khoản` : '—'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-on-surface-variant">Ban quản trị &amp; Nhân viên:</span>
                   <span className="font-semibold text-on-surface">
-                    {stats.totalStaff !== null ? `${stats.totalStaff} tài khoản` : 'null'}
+                    {stats.totalStaff !== null ? `${stats.totalStaff} tài khoản` : '—'}
                   </span>
                 </div>
               </div>
