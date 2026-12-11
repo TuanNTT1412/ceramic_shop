@@ -6,6 +6,8 @@ import { Pagination } from '../../components/shared';
 import { Skeleton } from '../../components/ui';
 import { formatCurrency, formatDate, getErrorMessage } from '../../utils/format';
 
+const noMonthlyProducts = 'Không có sản phẩm mới đủ điều kiện quảng bá trong tháng này.';
+
 export const AdminNewsletterPage = () => {
   const toast = useToast();
 
@@ -29,6 +31,7 @@ export const AdminNewsletterPage = () => {
   const [productResult, setProductResult] = useState(null);
   const [productErrorKey, setProductErrorKey] = useState(null);
   const [productRetryCount, setProductRetryCount] = useState(0);
+  const [hasMonthlyProducts, setHasMonthlyProducts] = useState(null);
   const productParams = useMemo(() => ({
     page: productPage,
     limit: 10,
@@ -37,7 +40,7 @@ export const AdminNewsletterPage = () => {
   const productQueryKey = JSON.stringify(productParams);
   const productData = productResult?.key === productQueryKey
     ? productResult.data
-    : productApi.getCachedProducts(productParams)?.data;
+    : null;
   const products = Array.isArray(productData?.products) ? productData.products : null;
 
   const reloadSubscribers = () => {
@@ -75,16 +78,19 @@ export const AdminNewsletterPage = () => {
   }, [isProductPickerOpen, productSearch, productKeyword]);
 
   useEffect(() => {
-    if (!isProductPickerOpen) return;
-    let active = true;
-    productApi.getProducts(productParams)
+    const request = new AbortController();
+    productApi.adminGetProducts({ ...productParams, newsletter: true }, { signal: request.signal })
       .then((response) => {
-        if (!active) return;
+        if (request.signal.aborted) return;
         const page = response?.data;
         if (!Array.isArray(page?.products) || !Number.isInteger(page.totalPages)) {
           throw new Error('Dữ liệu sản phẩm không hợp lệ');
         }
         const lastPage = Math.max(page.totalPages, 1);
+        if (!productParams.search) {
+          setHasMonthlyProducts(page.totalPages > 0);
+          if (page.totalPages === 0) setSelectedProductIds([]);
+        }
         if (productParams.page > lastPage) {
           setProductPage(lastPage);
           return;
@@ -92,8 +98,13 @@ export const AdminNewsletterPage = () => {
         setProductResult({ key: productQueryKey, data: page });
         setProductErrorKey(null);
       })
-      .catch(() => { if (active) setProductErrorKey(productQueryKey); });
-    return () => { active = false; };
+      .catch(() => {
+        if (request.signal.aborted) return;
+        setProductResult(null);
+        setProductErrorKey(productQueryKey);
+        if (!productParams.search) setHasMonthlyProducts(null);
+      });
+    return () => request.abort();
   }, [isProductPickerOpen, productParams, productQueryKey, productRetryCount]);
 
   const allSubscribersSelected = useMemo(
@@ -140,6 +151,7 @@ export const AdminNewsletterPage = () => {
 
   const handleSendNewsletter = async (e) => {
     e.preventDefault();
+    if (hasMonthlyProducts !== true) return;
     if (selectedSubscriberIds.length === 0) {
       toast.warning('Vui lòng chọn ít nhất 1 người nhận.');
       return;
@@ -162,13 +174,24 @@ export const AdminNewsletterPage = () => {
         ...(message.trim() ? { message: message.trim() } : {}),
       });
 
-      const { total = 0, successCount = 0, failedCount = 0 } = res?.data || {};
-      if (failedCount > 0) {
-        toast.warning(`Đã gửi ${successCount}/${total} email (thất bại ${failedCount}).`);
+      if (res?.data?.deliveryStatus === 'partial') {
+        toast.warning(res.message);
+      } else if (res?.data?.deliveryStatus === 'sent') {
+        toast.success(res.message);
       } else {
-        toast.success(`Đã gửi thông báo thành công tới ${successCount}/${total} người nhận!`);
+        toast.error('Không xác nhận được kết quả gửi thông báo.');
       }
     } catch (err) {
+      const code = err.response?.data?.code;
+      if (code === 'NEWSLETTER_PRODUCTS_INELIGIBLE' || code === 'NO_PRODUCTS_FOUND') {
+        setSelectedProductIds([]);
+        setHasMonthlyProducts(null);
+        setProductResult(null);
+        setProductSearch('');
+        setProductKeyword('');
+        setProductPage(1);
+        setProductRetryCount((count) => count + 1);
+      }
       toast.error(getErrorMessage(err, 'Gửi thiệp mở lò thất bại. Vui lòng thử lại.'));
     } finally {
       setIsSending(false);
@@ -395,7 +418,7 @@ export const AdminNewsletterPage = () => {
                       <p role="status" className="p-6 text-center text-xs text-on-surface-variant">Đang tải sản phẩm…</p>
                     ) : products.length === 0 ? (
                       <div className="p-6 rounded-xl border border-outline-variant/30 bg-surface-container-low text-center text-xs text-on-surface-variant">
-                        {productKeyword ? 'Không tìm thấy sản phẩm phù hợp.' : 'Chưa có sản phẩm đang bán để lựa chọn.'}
+                        {hasMonthlyProducts === false || !productKeyword ? noMonthlyProducts : 'Không tìm thấy sản phẩm phù hợp.'}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
@@ -448,12 +471,15 @@ export const AdminNewsletterPage = () => {
               </div>
 
               {/* Nút gửi */}
-              <div className="pt-2 flex items-center justify-end">
+              <div className="pt-2 flex items-center justify-end gap-3">
+                {hasMonthlyProducts === false && !isProductPickerOpen && (
+                  <p role="status" className="text-xs text-on-surface-variant">{noMonthlyProducts}</p>
+                )}
                 <AdminButton
                   type="submit"
                   variant="primary"
                   icon="send"
-                  disabled={isSending || Boolean(subscriberError)}
+                  disabled={isSending || Boolean(subscriberError) || hasMonthlyProducts !== true || selectedProductIds.length === 0}
                 >
                   {isSending ? 'Đang gửi thông báo...' : 'Gửi thông báo'}
                 </AdminButton>

@@ -1,7 +1,7 @@
 const { randomBytes } = require("node:crypto");
 const prisma = require("../../config/db");
 const logger = require("../../config/logger");
-const { sendEmail } = require("../../clients/notification.client");
+const { sendEmail } = require("../../clients/resend.client");
 const { orderError, assertDirectCancellation, lockOrder, cancelAndRestoreStock } = require("./order.persistence");
 const { getCustomer, getCustomers, getVariants, getReviews, claimCart, updateClaim, saveShippingAddress } = require("../../clients/order-dependencies");
 const { serviceRequest } = require("../../clients/service-client");

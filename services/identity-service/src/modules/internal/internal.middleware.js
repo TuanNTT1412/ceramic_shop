@@ -9,7 +9,11 @@ function requireInternalKey(req, res, next) {
   const a = Buffer.from(configured, 'utf8');
   const b = Buffer.from(provided, 'utf8');
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return res.status(401).json({ success: false, message: 'Unauthorized internal service call' });
+    return res.status(401).json({
+      success: false,
+      code: 'INVALID_INTERNAL_SERVICE_KEY',
+      message: 'Unauthorized internal service call',
+    });
   }
   return next();
 }

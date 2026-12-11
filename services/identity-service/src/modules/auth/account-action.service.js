@@ -1,7 +1,7 @@
 const { createHash, randomBytes } = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const prisma = require('../../config/db');
-const { sendEmail } = require('../../clients/notification.client');
+const { sendEmail } = require('../../clients/resend.client');
 const { authError } = require('./auth.errors');
 
 const VERIFY_EMAIL = 'VERIFY_EMAIL';

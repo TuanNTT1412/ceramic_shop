@@ -19,7 +19,7 @@ async function queueInitialStock(tx, variantId, quantity) {
   });
 }
 
-async function withStock(products) {
+async function withStock(products, { required = false } = {}) {
   const variantIds = [...new Set(products.flatMap(product => product.variants.map(variant => variant.id)))];
   const stock = new Map();
   try {
@@ -29,7 +29,8 @@ async function withStock(products) {
       });
       for (const row of rows) stock.set(row.variantId, row.quantity);
     }
-  } catch {
+  } catch (error) {
+    if (required) throw error;
     logger.warn('Catalog inventory read unavailable');
   }
   return products.map(product => ({

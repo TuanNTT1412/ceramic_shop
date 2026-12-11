@@ -76,10 +76,16 @@ function getServiceRoutes() {
       authMode: 'optional',
     },
     {
-      name: 'notification-service',
-      prefixes: ['/newsletter', '/notifications'],
-      target: process.env.NOTIFICATION_SERVICE_URL || 'http://localhost:5010',
-      authMode: 'optional',
+      name: 'marketing-service',
+      prefixes: ['/newsletter'],
+      target: process.env.MARKETING_SERVICE_URL || 'http://localhost:5011',
+      authMode: 'public',
+    },
+    {
+      name: 'marketing-service',
+      prefixes: ['/admin/newsletter'],
+      target: process.env.MARKETING_SERVICE_URL || 'http://localhost:5011',
+      authMode: 'required',
     },
   ];
 }
