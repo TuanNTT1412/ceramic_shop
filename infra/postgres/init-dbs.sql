@@ -7,3 +7,4 @@ CREATE DATABASE cart_db;
 CREATE DATABASE payment_db;
 CREATE DATABASE review_db;
 CREATE DATABASE marketing_db;
+CREATE DATABASE ceramic_assistant_db;

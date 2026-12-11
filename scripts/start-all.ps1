@@ -21,9 +21,10 @@ $components = [ordered]@{
     'order-service'    = 5006
     'catalog-service'  = 5002
     'return-service'    = 5003
-    'policy-service'    = 5005
-    'marketing-service' = 5011
-    'api-gateway'       = 5000
+    'policy-service'            = 5005
+    'ceramic-assistant-service' = 5010
+    'marketing-service'         = 5011
+    'api-gateway'               = 5000
     'frontend'         = 5173
 }
 
@@ -40,7 +41,7 @@ if ($Component) {
         & npm.cmd --ignore-scripts run dev -- --host 127.0.0.1 --strictPort
     } else {
         # Isolate service settings from variables inherited from the launching shell.
-        $serviceSettings = '^(PORT|BIND_HOST|DATABASE_URL|DIRECT_URL|INTERNAL_SERVICE_KEY|NODE_ENV|TRUST_PROXY|[A-Z_]+_SERVICE_URL|JWT_.*|VNPAY_.*|RESEND_API_KEY|EMAIL_FROM|AI_.*|FRONTEND_URL|RETURN_WINDOW_DAYS|WEBAR_BASE_URL|DOTENV_CONFIG_.*)$'
+        $serviceSettings = '^(PORT|BIND_HOST|DATABASE_URL|DIRECT_URL|INTERNAL_SERVICE_KEY|NODE_ENV|TRUST_PROXY|[A-Z_]+_SERVICE_URL|JWT_.*|VNPAY_.*|RESEND_API_KEY|EMAIL_FROM|AI_.*|FRONTEND_URL|RETURN_WINDOW_DAYS|WEBAR_BASE_URL|CHATBOT_INTERNAL_SECRET|CHATBOT_REQUEST_TIMEOUT_MS|DOTENV_CONFIG_.*)$'
         Get-ChildItem Env: | Where-Object Name -Match $serviceSettings | ForEach-Object {
             [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
         }
@@ -183,8 +184,9 @@ async function main() {
     'catalog-service': ['IDENTITY', 'ORDER', 'REVIEW', 'CATALOG_REVIEW'],
     'return-service': ['IDENTITY', 'ORDER'],
     'policy-service': ['IDENTITY'],
+    'ceramic-assistant-service': ['IDENTITY'],
     'marketing-service': ['IDENTITY', 'CATALOG'],
-    'api-gateway': ['IDENTITY', 'CART', 'PAYMENT', 'REVIEW', 'ORDER', 'CATALOG', 'RETURN', 'POLICY', 'MARKETING'],
+    'api-gateway': ['IDENTITY', 'CART', 'PAYMENT', 'REVIEW', 'ORDER', 'CATALOG', 'RETURN', 'POLICY', 'CERAMIC_ASSISTANT', 'MARKETING'],
   };
   function pointsToLocalService(value, service) {
     const url = new URL(value);
@@ -200,7 +202,7 @@ async function main() {
       errors.push(name + ': INTERNAL_SERVICE_KEY differs from Gateway.');
     }
     for (const target of targets) {
-      const service = ({ ORDER_REVIEW: 'REVIEW', ORDER_RETURNS: 'RETURN', CATALOG_REVIEW: 'REVIEW' }[target] || target).toLowerCase() + '-service';
+      const service = ({ ORDER_REVIEW: 'REVIEW', ORDER_RETURNS: 'RETURN', CATALOG_REVIEW: 'REVIEW', CERAMIC_ASSISTANT: 'CERAMIC-ASSISTANT' }[target] || target).toLowerCase() + '-service';
       if (!result[service]) continue;
       const key = target + '_SERVICE_URL';
       if (target === 'CATALOG_REVIEW' && !env[key]) continue;
