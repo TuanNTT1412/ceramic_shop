@@ -147,7 +147,7 @@ describe('API Gateway smoke tests', () => {
     const body2 = await res2.json();
     assert.equal(res2.status, 200);
     assert.deepEqual([...new Set(body2.routes.map(({ service }) => service))].sort(), [
-      'cart-service', 'catalog-service', 'ceramic-assistant', 'identity-service',
+      'cart-service', 'catalog-service', 'ceramic-assistant-service', 'identity-service',
       'marketing-service', 'order-service', 'payment-service', 'policy-service',
       'return-service', 'review-service',
     ]);
@@ -177,6 +177,11 @@ describe('API Gateway smoke tests', () => {
 
   it('Protected /api/v1/admin/newsletter/subscribers rejects unauthenticated request with 401', async () => {
     const res = await fetch(`${gatewayUrl}/api/v1/admin/newsletter/subscribers`);
+    assert.equal(res.status, 401);
+  });
+
+  it('Protected /api/v1/chat/models rejects unauthenticated request with 401', async () => {
+    const res = await fetch(`${gatewayUrl}/api/v1/chat/models`);
     assert.equal(res.status, 401);
   });
 

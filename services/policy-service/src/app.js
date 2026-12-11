@@ -45,6 +45,7 @@ app.use('/api/v1/policies', policyRoutes.publicRouter);
 app.use('/api/policies', policyRoutes.publicRouter);
 app.use('/api/v1/admin/policies', policyRoutes.adminRouter);
 app.use('/api/admin/policies', policyRoutes.adminRouter);
+app.use('/internal', require('./modules/policy/policy.internal.route'));
 
 app.use(errorHandler);
 

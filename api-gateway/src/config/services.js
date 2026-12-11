@@ -33,9 +33,9 @@ function getServiceRoutes() {
       authMode: 'optional',
     },
     {
-      name: 'ceramic-assistant',
+      name: 'ceramic-assistant-service',
       prefixes: ['/chat'],
-      target: process.env.CHATBOT_SERVICE_URL || 'http://localhost:8019',
+      target: process.env.CERAMIC_ASSISTANT_SERVICE_URL || 'http://localhost:5010',
       authMode: 'required',
     },
     {

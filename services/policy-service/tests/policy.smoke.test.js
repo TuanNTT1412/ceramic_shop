@@ -59,6 +59,42 @@ after(async () => {
 });
 
 describe('Policy Service smoke tests', () => {
+  it('serves the publication ID and returns an explicit null with the version after withdrawal', async (t) => {
+    const prisma = require('../src/config/db');
+    const originalFind = prisma.storePolicy.findMany;
+    const originalTransaction = prisma.$transaction;
+    const row = { id: 'policy', code: 'RETURN_REFUND', title: 'Fixture',
+      content: 'Published policy', publishedAt: new Date('2026-01-02T03:04:05.123Z') };
+    prisma.storePolicy.findMany = async ({ where }) => {
+      assert.deepEqual(where, { isActive: true, content: { not: null }, publishedAt: { not: null } });
+      return [row];
+    };
+    prisma.$transaction = async (read, options) => {
+      assert.equal(options.isolationLevel, 'RepeatableRead');
+      return read({
+        storePolicy: { findFirst: async ({ where }) => {
+          assert.equal(where.id, 'policy');
+          return null;
+        } },
+        outboxEvent: { aggregate: async () => ({ _max: { aggregateVersion: 76n } }) },
+      });
+    };
+    t.after(() => {
+      prisma.storePolicy.findMany = originalFind;
+      prisma.$transaction = originalTransaction;
+    });
+    assert.equal((await fetch(baseUrl + '/internal/chat/policies')).status, 401);
+    const headers = { 'X-Internal-Service-Key': 'policy-smoke-key' };
+    const published = await fetch(baseUrl + '/internal/chat/policies', { headers });
+    assert.equal(published.status, 200);
+    const { id, ...fields } = row;
+    assert.deepEqual((await published.json()).data,
+      [{ ...fields, policyId: id, publishedAt: row.publishedAt.toISOString() }]);
+    const withdrawn = await fetch(baseUrl + '/internal/chat/policies/policy', { headers });
+    assert.equal(withdrawn.status, 200);
+    assert.deepEqual((await withdrawn.json()).data, { publication: null, version: '76' });
+  });
+
   it('GET /health returns 200 ok', async () => {
     const res = await fetch(`${baseUrl}/health`);
     const body = await res.json();

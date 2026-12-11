@@ -333,8 +333,8 @@ export const CheckoutPage = () => {
 
   // Xác nhận đặt hàng (Gọi Backend API `orderApi.createOrder`)
   const handleConfirmOrder = async () => {
-    if (paymentMethod === PAYMENT_METHOD.VNPAY && !isAuthenticated) {
-      toast.warning("Vui lòng đăng nhập để thanh toán qua VNPay.");
+    if (!isAuthenticated) {
+      toast.warning("Vui l?ng ??ng nh?p ?? ??t h?ng.");
       return;
     }
 
@@ -363,85 +363,76 @@ export const CheckoutPage = () => {
     };
 
     try {
-      if (isAuthenticated) {
-        if (orderedIds.length === 0) {
-          toast.warning(
-            "Vui lòng chọn ít nhất một sản phẩm trong giỏ hàng trước khi đặt hàng.",
-          );
-          setIsSubmitting(false);
-          navigate(ROUTES.CART, { replace: true });
+      if (orderedIds.length === 0) {
+        toast.warning(
+          "Vui lòng chọn ít nhất một sản phẩm trong giỏ hàng trước khi đặt hàng.",
+        );
+        setIsSubmitting(false);
+        navigate(ROUTES.CART, { replace: true });
+        return;
+      }
+
+      const res = await orderApi.createOrder(orderPayload, getCheckoutRequestId(orderedIds));
+      clearCheckoutRequestId(orderedIds);
+      const createdRaw = res?.data?.order || res?.data || res;
+      const orderData = {
+        ...createdRaw,
+        orderCode:
+          createdRaw?.orderCode || `ORD-${Date.now().toString().slice(-6)}`,
+        receiverName: createdRaw?.receiverName || receiverName.trim(),
+        receiverPhone: createdRaw?.receiverPhone || cleanPhone,
+        deliveryType: createdRaw?.deliveryType || deliveryType,
+        paymentMethod: createdRaw?.paymentMethod || paymentMethod,
+        paymentStatus: createdRaw?.paymentStatus || "UNPAID",
+        deliveryAddress:
+          createdRaw?.deliveryAddress ||
+          (deliveryType === "SHIPPING" ? deliveryAddress.trim() : null),
+        totalAmount: createdRaw?.totalAmount ?? totalAmount,
+      };
+      setCreatedOrder(orderData);
+      try {
+        const orderedSet = new Set(orderedIds);
+        const remainingSelected = readStoredSelectedIds().filter(
+          (id) => !orderedSet.has(id),
+        );
+        localStorage.setItem(
+          CART_SELECTED_IDS_KEY,
+          JSON.stringify(remainingSelected),
+        );
+      } catch {
+        // Bỏ qua lỗi localStorage
+      }
+      if (fetchCart) await fetchCart();
+
+      if (orderData.paymentMethod === PAYMENT_METHOD.VNPAY) {
+        try {
+          const payRes = await paymentApi.startVnpayCheckout(orderData.id);
+          const checkoutUrl = payRes?.data?.checkoutUrl;
+          if (!checkoutUrl) {
+            throw new Error("Không nhận được liên kết thanh toán VNPay.");
+          }
+          if (payRes?.data?.reference) {
+            sessionStorage.setItem(
+              "vnpay_pending_order",
+              JSON.stringify({
+                orderId: orderData.id,
+                reference: payRes.data.reference,
+              }),
+            );
+          }
+          window.location.assign(checkoutUrl);
+          return;
+        } catch (payErr) {
+          const msg =
+            payErr?.response?.data?.message ||
+            payErr?.message ||
+            "Chưa thể kết nối cổng thanh toán VNPay.";
+          setVnpayInitError(msg);
+          setCurrentStep(3);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          toast.warning("Đơn hàng đã được tạo nhưng chưa thể mở cổng VNPay.");
           return;
         }
-
-        const res = await orderApi.createOrder(orderPayload, getCheckoutRequestId(orderedIds));
-        clearCheckoutRequestId(orderedIds);
-        const createdRaw = res?.data?.order || res?.data || res;
-        const orderData = {
-          ...createdRaw,
-          orderCode:
-            createdRaw?.orderCode || `ORD-${Date.now().toString().slice(-6)}`,
-          receiverName: createdRaw?.receiverName || receiverName.trim(),
-          receiverPhone: createdRaw?.receiverPhone || cleanPhone,
-          deliveryType: createdRaw?.deliveryType || deliveryType,
-          paymentMethod: createdRaw?.paymentMethod || paymentMethod,
-          paymentStatus: createdRaw?.paymentStatus || "UNPAID",
-          deliveryAddress:
-            createdRaw?.deliveryAddress ||
-            (deliveryType === "SHIPPING" ? deliveryAddress.trim() : null),
-          totalAmount: createdRaw?.totalAmount ?? totalAmount,
-        };
-        setCreatedOrder(orderData);
-        try {
-          const orderedSet = new Set(orderedIds);
-          const remainingSelected = readStoredSelectedIds().filter(
-            (id) => !orderedSet.has(id),
-          );
-          localStorage.setItem(
-            CART_SELECTED_IDS_KEY,
-            JSON.stringify(remainingSelected),
-          );
-        } catch {
-          // Bỏ qua lỗi localStorage
-        }
-        if (fetchCart) await fetchCart();
-
-        if (orderData.paymentMethod === PAYMENT_METHOD.VNPAY) {
-          try {
-            const payRes = await paymentApi.startVnpayCheckout(orderData.id);
-            const checkoutUrl = payRes?.data?.checkoutUrl;
-            if (!checkoutUrl) {
-              throw new Error("Không nhận được liên kết thanh toán VNPay.");
-            }
-            if (payRes?.data?.reference) {
-              sessionStorage.setItem(
-                "vnpay_pending_order",
-                JSON.stringify({
-                  orderId: orderData.id,
-                  reference: payRes.data.reference,
-                }),
-              );
-            }
-            window.location.assign(checkoutUrl);
-            return;
-          } catch (payErr) {
-            const msg =
-              payErr?.response?.data?.message ||
-              payErr?.message ||
-              "Chưa thể kết nối cổng thanh toán VNPay.";
-            setVnpayInitError(msg);
-            setCurrentStep(3);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            toast.warning("Đơn hàng đã được tạo nhưng chưa thể mở cổng VNPay.");
-            return;
-          }
-        }
-      } else {
-        // Khách chưa đăng nhập: Giả lập thành công cho trải nghiệm mượt mà với COD
-        setCreatedOrder({
-          orderCode: `ORD-GM${Math.floor(1000 + Math.random() * 9000)}`,
-          ...orderPayload,
-          totalAmount,
-        });
       }
 
       setCurrentStep(3);

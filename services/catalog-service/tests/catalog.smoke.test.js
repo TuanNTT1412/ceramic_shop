@@ -104,3 +104,40 @@ test('Catalog scopes batch validation to Newsletter and enforces the existing 10
   assert.deepEqual(await standard.json(), { success: true, data: [] });
   assert.deepEqual(findMany.mock.calls[1].arguments[0].where, { id: { in: ['p1'] } });
 });
+
+test('internal chatbot snapshot keeps variant price, preferred image and scoped Domain KG mappings', async (t) => {
+  const prisma = require('../src/config/db');
+  const oldKey = process.env.INTERNAL_SERVICE_KEY;
+  const oldTransaction = prisma.$transaction;
+  const empty = { findMany: async () => [] };
+  const tx = {
+    category: empty, product: empty, attributeType: empty, variantAttributeAssignment: empty,
+    productVariant: { findMany: async ({ select }) => {
+      assert.deepEqual(select.images.orderBy, [{ isPrimary: 'desc' }, { displayOrder: 'asc' }, { id: 'asc' }]);
+      return [{ id: 'variant', price: 200, images: [{ imageUrl: '/fixture.jpg' }] }];
+    } },
+    attributeValue: { findMany: async () => [{ id: 'value', domainEntityId: 'color', domainKgVersion: 'release' }] },
+    productAttributeAssignment: { findMany: async () => [{ productId: 'product', attributeValueId: 'value', scope: 'PRODUCT' }] },
+  };
+  prisma.$transaction = async (read, options) => {
+    assert.equal(options.isolationLevel, 'RepeatableRead');
+    return read(tx);
+  };
+  process.env.INTERNAL_SERVICE_KEY = 'chat-catalog-fixture';
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => {
+    server.close();
+    prisma.$transaction = oldTransaction;
+    if (oldKey === undefined) delete process.env.INTERNAL_SERVICE_KEY;
+    else process.env.INTERNAL_SERVICE_KEY = oldKey;
+  });
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/internal/chat/catalog-snapshot`;
+  assert.equal((await fetch(url)).status, 401);
+  const response = await fetch(url, { headers: { 'X-Internal-Service-Key': 'chat-catalog-fixture' } });
+  assert.equal(response.status, 200);
+  const { data } = await response.json();
+  assert.deepEqual(data.variants, [{ id: 'variant', price: 200, imageUrl: '/fixture.jpg' }]);
+  assert.deepEqual(data.values, [{ id: 'value', domainEntityId: 'color', domainKgVersion: 'release' }]);
+  assert.deepEqual(data.product_assignments, [{ ownerId: 'product', attributeValueId: 'value', scope: 'PRODUCT' }]);
+});
