@@ -38,21 +38,26 @@ function createGatewayAuth(authMode = 'optional') {
           'X-Internal-Service-Key': internalKey,
         },
         body: JSON.stringify({}),
+        redirect: 'error',
         signal: AbortSignal.timeout(8_000),
       });
+      const payload = await resp.json().catch(() => null);
+      if (payload?.code === 'INVALID_INTERNAL_SERVICE_KEY') throw new Error('Identity rejected internal credentials');
 
-      if (!resp.ok) {
-        const errBody = await resp.json().catch(() => null);
-        return res.status(resp.status === 401 || resp.status === 403 ? resp.status : 401).json({
+      if (resp.status === 401 || resp.status === 403) {
+        return res.status(resp.status).json({
           success: false,
-          message: errBody?.message || 'Token không hợp lệ hoặc đã hết hạn',
+          message: resp.status === 403 ? 'Không có quyền truy cập' : 'Token không hợp lệ hoặc đã hết hạn',
         });
       }
+      if (!resp.ok) throw new Error('Identity unavailable');
 
-      const payload = await resp.json();
       const user = payload?.data?.user;
-      if (!user?.userId || !user?.role) {
+      if (payload?.data?.valid === false) {
         return res.status(401).json({ success: false, message: 'Phiên đăng nhập không hợp lệ' });
+      }
+      if (payload?.data?.valid !== true || !user?.userId || !user?.role) {
+        throw new Error('Invalid Identity response');
       }
 
       req.headers['x-user-id'] = String(user.userId);

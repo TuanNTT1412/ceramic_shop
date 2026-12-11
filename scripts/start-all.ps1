@@ -20,9 +20,10 @@ $components = [ordered]@{
     'review-service'   = 5009
     'order-service'    = 5006
     'catalog-service'  = 5002
-    'return-service'   = 5003
-    'policy-service'   = 5005
-    'api-gateway'      = 5000
+    'return-service'    = 5003
+    'policy-service'    = 5005
+    'marketing-service' = 5011
+    'api-gateway'       = 5000
     'frontend'         = 5173
 }
 
@@ -182,7 +183,8 @@ async function main() {
     'catalog-service': ['IDENTITY', 'ORDER', 'REVIEW', 'CATALOG_REVIEW'],
     'return-service': ['IDENTITY', 'ORDER'],
     'policy-service': ['IDENTITY'],
-    'api-gateway': ['IDENTITY', 'CART', 'PAYMENT', 'REVIEW', 'ORDER', 'CATALOG', 'RETURN', 'POLICY'],
+    'marketing-service': ['IDENTITY', 'CATALOG'],
+    'api-gateway': ['IDENTITY', 'CART', 'PAYMENT', 'REVIEW', 'ORDER', 'CATALOG', 'RETURN', 'POLICY', 'MARKETING'],
   };
   function pointsToLocalService(value, service) {
     const url = new URL(value);

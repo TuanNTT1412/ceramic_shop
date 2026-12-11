@@ -74,6 +74,9 @@ const getProductDetail = async (req, res, next) => {
 
 const getProductsForAdmin = async (req, res, next) => {
     try {
+        if (req.query.newsletter === 'true' && req.user.role !== 'ADMIN') {
+            return res.status(403).json({ success: false, message: 'Chỉ quản trị viên được chọn sản phẩm Newsletter.' })
+        }
         const result = await productService.getProductsForAdmin(req.query)
         res.json({ success: true, data: result })
     } catch (err) {

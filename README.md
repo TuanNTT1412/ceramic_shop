@@ -1,6 +1,6 @@
 # Ceramic Shop — Microservices Platform (Hữu Nhật Ceramics)
 
-Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **8 service đã triển khai trong mã nguồn (`services/`)** tách từ `ceramic_shop_server`. Sơ đồ bên dưới gồm cả các service theo quy hoạch.
+Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **9 microservice đã triển khai trong mã nguồn (`services/`)** tách từ `ceramic_shop_server`. Sơ đồ bên dưới gồm cả các service theo quy hoạch.
 
 ## Cấu trúc thư mục & Quy hoạch cổng
 
@@ -18,7 +18,7 @@ ceramic_shop/
 │   ├── cart-service/             # 7. Cart (port 5007, cart_db) — ĐÃ TRIỂN KHAI
 │   ├── payment-service/          # 8. Payment (port 5008, payment_db) — ĐÃ TRIỂN KHAI
 │   ├── review-service/           # 9. Review (port 5009, review_db) — ĐÃ TRIỂN KHAI
-│   └── notification-service/     # 10. Notification (port 5010, notification_db)
+│   └── marketing-service/        # 10. Marketing (port 5011, marketing_db) — ĐÃ TRIỂN KHAI
 └── infra/postgres/init-dbs.sql   # Script tạo các database PostgreSQL riêng
 ```
 
@@ -32,7 +32,7 @@ ceramic_shop/
 
 ### Khởi động cả hệ thống trên Windows
 
-Chuẩn bị `.env` cho Gateway và 8 service. Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
+Chuẩn bị `.env` cho Gateway và 9 microservice. Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
 
 Từ thư mục gốc, chạy trong PowerShell:
 
@@ -62,6 +62,7 @@ Tạo một database PostgreSQL rỗng cho mỗi service. `infra/postgres/init-d
 | `cart-service` | `cart_db` | 5007 |
 | `payment-service` | `payment_db` | 5008 |
 | `review-service` | `review_db` | 5009 |
+| `marketing-service` | `marketing_db` | 5011 |
 
 Trong thư mục của từng service, sao chép `.env.example` thành `.env`. Điền `DATABASE_URL` của riêng service, các URL phụ thuộc và cùng một `INTERNAL_SERVICE_KEY` với Gateway. Sau đó chạy các lệnh sau.
 
@@ -76,6 +77,8 @@ npm run dev
 Policy có lệnh `npm run seed` tùy chọn cho môi trường cần chính sách mẫu. Nếu chuẩn bị nạp dữ liệu từ monolith, bỏ qua seed để giữ ID, nội dung nháp và bản công bố từ nguồn.
 
 ### Chạy Gateway và Frontend
+
+Identity gửi email xác thực tài khoản, đặt lại mật khẩu và xác nhận đổi mật khẩu trực tiếp qua Resend. Cấu hình `RESEND_API_KEY`, `EMAIL_FROM` và `FRONTEND_URL` trong `services/identity-service/.env`.
 
 1. **API Gateway (`:5000`)**
    ```bash
@@ -109,6 +112,7 @@ Tất cả các endpoint `/internal/*` bắt buộc truyền header `X-Internal-
 | `identity-service` (`:5001`) | `GET /internal/users/:id` | Lấy thông tin public của 1 user (`id`, `name`, `email`, `role`, ...) |
 | `identity-service` (`:5001`) | `POST /internal/users/batch` | Lấy danh sách user theo mảng `ids` (tối đa 200) |
 | `identity-service` (`:5001`) | `GET /internal/users/:id/addresses/:addressId` | Đọc chi tiết địa chỉ giao hàng của user |
+| `catalog-service` (`:5002`) | `POST /internal/products/batch` | Marketing gửi tối đa 100 `productIds` mỗi lượt với `newsletter: true` để xác minh sản phẩm đang bán, được tạo trong tháng theo giờ Việt Nam và có biến thể còn hàng với giá dương |
 | `payment-service` (`:5008`) | `GET /internal/payments/orders/:orderId` | Lấy danh sách giao dịch VNPay của đơn hàng (phục vụ kiểm tra trước khi hủy đơn hết hạn) |
 | `return-service` (`:5003`) | `GET /internal/returns/by-order/:orderId` | Lấy các phiếu đổi trả (kèm `aiInspection`, `refund`) theo `orderId` |
 
