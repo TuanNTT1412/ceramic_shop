@@ -103,6 +103,22 @@ Identity gửi email xác thực tài khoản, đặt lại mật khẩu và xá
 
 ---
 
+### Đồng bộ Product KG và Policy Vector Index qua RabbitMQ
+
+Catalog và Policy ghi Outbox trong cùng giao dịch với dữ liệu nghiệp vụ. Mỗi service có publisher chạy riêng bằng `npm run projection:publish` từ thư mục service, dùng `DATABASE_URL` của mình và `PROJECTION_RABBITMQ_URL`. Cần giữ thư mục `infra/` khi triển khai publisher. `start-all.ps1` khởi động HTTP như trước. Sự kiện `INVENTORY_SYNC_REQUESTED` vẫn thuộc worker khởi tạo tồn hiện có.
+
+Thứ tự chạy local với dữ liệu thử nghiệm cô lập:
+
+1. Chuẩn bị RabbitMQ 4.x, vhost riêng và Neo4j thử nghiệm có Domain KG, embedding release và vector index tương ứng. Chạy `npm ci` và `npm run prisma:deploy` trong Catalog và Policy với database thử nghiệm tương ứng. Migration bổ sung `publishedAt`, giữ nguyên lịch sử Outbox.
+2. Cấu hình `PROJECTION_RABBITMQ_URL` cùng vhost trong Catalog, Policy và chatbot. Khởi động HTTP Catalog và Policy, sau đó chạy hai consumer theo README của `ceramic_shop_chatbot` để khai báo topology và kiểm tra Neo4j. Khởi động hai publisher sau cùng.
+3. Xác nhận URL, quyền vhost, đúng mỗi database và checkpoint trước khi đưa lên môi trường phục vụ. Publisher chỉ chọn các sự kiện projection có `status = PENDING` và `publishedAt IS NULL`. `publishedAt` nghĩa là broker đã xác nhận nhận message được định tuyến. `PROCESSED` giữ nghĩa lịch sử.
+
+Trước khi bật trên hệ thống thật, xuất bản kiểm kê chỉ đọc gồm `id`, `aggregateType`, `aggregateId`, `aggregateVersion`, `eventType`, `status` và `publishedAt` từ Outbox Catalog/Policy. Đối chiếu version lớn nhất của từng aggregate với checkpoint Aura (`CPKGSync` có `aggregateId` ở Product KG và `VectorState` có key `policy/<id>` ở Policy). Kiểm tra mỗi sequence nguồn cấp được version lớn hơn lịch sử thuộc nguồn đó. Không phát lại hàng loạt `PROCESSED` và không reset checkpoint. Đối soát riêng các bản ghi `PROCESSING`, `DEAD`, trường hợp checkpoint vượt version nguồn hoặc thấp hơn lịch sử được đánh dấu đã áp dụng. Xác minh snapshot và projection của các aggregate chênh lệch trước khi quyết định phát lại có chọn lọc.
+
+Queue `ceramic.projection.product-kg.v1` và `ceramic.projection.policy-vector.v1` có retry queue và DLQ riêng. Khi xử lý DLQ, giữ nguyên body, `eventId` và version để đối soát với Outbox và checkpoint. Sửa nguyên nhân, xác minh snapshot, rồi phát lại message đã chọn vào queue nguồn với publish confirm và bỏ header `projection-retry` cũ. Chỉ xác nhận/xóa bản DLQ sau khi message phát lại được broker xác nhận và định tuyến. Tạm dừng publisher trước nếu cần chặn phát thêm, sau đó dừng consumer. Giữ lại queue và dấu `publishedAt` để tiếp tục từ trạng thái hiện có.
+
+API projection đọc snapshot và version trong cùng giao dịch `RepeatableRead`. Catalog cung cấp `GET /internal/chat/catalog-snapshot/:kind/:id` với `kind` là `product`, `category` hoặc `attribute-value`. Policy tái sử dụng `GET /internal/chat/policies/:id`. Hai endpoint yêu cầu `X-Internal-Service-Key`.
+
 ## Internal API Contracts (Service-to-Service)
 
 Các Internal API dưới đây nhận HTTP trực tiếp giữa các service. Bên gọi truyền `X-Internal-Service-Key` khớp với `INTERNAL_SERVICE_KEY`. Phản hồi thành công thường có dạng `{ success: true, data: ... }`.

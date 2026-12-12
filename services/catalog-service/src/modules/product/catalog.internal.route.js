@@ -4,9 +4,21 @@ const prisma = require('../../config/db');
 const validate = require('../../middlewares/validate.middleware');
 const { requireInternalKey } = require('../../middlewares/internal.middleware');
 const { findNewsletterProducts, newsletterMonth } = require('./newsletter-products');
+const { projectionSnapshot } = require('./projection-snapshot');
 
 const router = Router();
 router.use(requireInternalKey);
+
+const projectionParams = z.object({
+  kind: z.enum(['product', 'category', 'attribute-value']),
+  id: z.string().min(1).max(128),
+});
+router.get('/chat/catalog-snapshot/:kind/:id', async (req, res) => {
+  const params = projectionParams.safeParse(req.params);
+  if (!params.success) return res.status(400).json({ success: false, message: 'Invalid projection aggregate' });
+  const { kind, id } = params.data;
+  res.json({ success: true, data: await projectionSnapshot(prisma, kind, id) });
+});
 
 router.get('/chat/catalog-snapshot', async (_req, res) => {
   const data = await prisma.$transaction(async tx => {
