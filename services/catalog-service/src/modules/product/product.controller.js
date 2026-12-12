@@ -1,4 +1,5 @@
 const productService = require('./product.service')
+const cloudinaryClient = require('../../clients/cloudinary.client')
 
 const createProduct = async (req, res, next) => {
     try {
@@ -54,6 +55,27 @@ const updateVariantImage = async (req, res, next) => {
     }
 }
 
+const deleteVariantImage = async (req, res, next) => {
+    try {
+        const result = await productService.deleteVariantImage(req.params.imageId)
+        res.json({ success: true, data: result })
+    } catch (err) {
+        next(err)
+    }
+}
+
+const uploadProductImage = async (req, res, next) => {
+    try {
+        if (!req.file?.buffer) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn tệp hình ảnh để tải lên' })
+        }
+        const uploaded = await cloudinaryClient.uploadProductImage(req.file.buffer)
+        return res.status(201).json({ success: true, data: uploaded })
+    } catch (err) {
+        return next(err)
+    }
+}
+
 const getProducts = async (req, res, next) => {
     try {
         const result = await productService.getProducts(req.query)
@@ -91,6 +113,8 @@ module.exports = {
     updateVariant,
     createVariantImage,
     updateVariantImage,
+    deleteVariantImage,
+    uploadProductImage,
     getProducts,
     getProductDetail,
     getProductsForAdmin,

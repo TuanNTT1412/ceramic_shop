@@ -56,6 +56,14 @@ export const productApi = {
   ),
 
   // Hình ảnh biến thể
+  adminUploadImage: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return client.post('/products/admin/upload-image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
   adminCreateImage: (variantId, data) => afterCatalogChange(client.post(`/products/variants/${variantId}/images`, data)),
   adminUpdateImage: (imageId, data) => afterCatalogChange(client.patch(`/products/images/${imageId}`, data)),
+  adminDeleteImage: (imageId) => afterCatalogChange(client.delete(`/products/images/${imageId}`)),
 };
