@@ -4,6 +4,7 @@ const { prepareAssignments, applyAssignments, selectAssignments, withAttributes 
 const { allocateProductVersion, recordProductChange } = require('./product-outbox')
 const { queueInitialStock, withStock } = require('./catalog-inventory')
 const { serviceRequest } = require('../../clients/service-client')
+const cloudinaryClient = require('../../clients/cloudinary.client')
 
 const variantInclude = { images: true, attributeAssignments: selectAssignments() }
 const productInclude = {
@@ -166,6 +167,40 @@ const updateVariantImage = async (imageId, data) => {
     })
 
     return updated
+}
+
+// 6b. Xóa ảnh của phân loại (tự đôn ảnh kế tiếp làm ảnh chính & dọn Cloudinary nếu là ảnh upload)
+const deleteVariantImage = async (imageId) => {
+    const existing = await prisma.variantImage.findUnique({ where: { id: imageId } })
+    if (!existing) {
+        const error = new Error('Không tìm thấy hình ảnh')
+        error.status = 404
+        throw error
+    }
+
+    const promotedImage = await prisma.$transaction(async (tx) => {
+        await tx.variantImage.delete({ where: { id: imageId } })
+        if (!existing.isPrimary) return null
+
+        const nextPrimary = await tx.variantImage.findFirst({
+            where: { variantId: existing.variantId },
+            orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }]
+        })
+        if (!nextPrimary) return null
+
+        return tx.variantImage.update({
+            where: { id: nextPrimary.id },
+            data: { isPrimary: true }
+        })
+    })
+
+    await cloudinaryClient.deleteImageByUrl(existing.imageUrl)
+
+    return {
+        deletedImageId: existing.id,
+        variantId: existing.variantId,
+        promotedImage
+    }
 }
 
 // 7.Dành cho khách hàng: Chỉ xem sản phẩm đang kinh doanh
@@ -380,6 +415,7 @@ module.exports = {
     updateVariant,
     createVariantImage,
     updateVariantImage,
+    deleteVariantImage,
     getProducts,
     getProductDetail,
     getVariantDetail,
