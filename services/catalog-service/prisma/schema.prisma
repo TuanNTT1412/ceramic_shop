@@ -167,10 +167,12 @@ model OutboxEvent {
   leaseUntil       DateTime?
   lockToken        String?
   processedAt      DateTime?
+  publishedAt      DateTime?
   lastError        String?             @db.Text
   createdAt        DateTime            @default(now())
 
   @@unique([aggregateType, aggregateId, aggregateVersion], map: "outbox_aggregate_version_key")
   @@index([status, nextAttemptAt])
   @@index([status, leaseUntil])
+  @@index([status, publishedAt, aggregateVersion], map: "outbox_projection_publish_idx")
 }
