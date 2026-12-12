@@ -1,6 +1,6 @@
 # Ceramic Shop — Microservices Platform (Hữu Nhật Ceramics)
 
-Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **8 service đã triển khai trong mã nguồn (`services/`)** tách từ `ceramic_shop_server`. Sơ đồ bên dưới gồm cả các service theo quy hoạch.
+Monorepo gồm **Frontend (`frontend/`)**, **API Gateway (`api-gateway/`)** và **10 microservice (`services/`)** tách từ `ceramic_shop_server`.
 
 ## Cấu trúc thư mục & Quy hoạch cổng
 
@@ -12,13 +12,13 @@ ceramic_shop/
 │   ├── identity-service/         # 1. Identity (port 5001, identity_db) — ĐÃ TRIỂN KHAI
 │   ├── catalog-service/          # 2. Catalog (port 5002, catalog_db) — ĐÃ TRIỂN KHAI
 │   ├── return-service/           # 3. Return (port 5003, return_db) — ĐÃ TRIỂN KHAI
-│   ├── ceramic-assistant/        # 4. Ceramic Assistant (port 8019, Neo4j)
+│   ├── ceramic-assistant-service/ # 4. Ceramic Assistant (port 5010, ceramic_assistant_db)
 │   ├── policy-service/           # 5. Policy (port 5005, policy_db) — ĐÃ TRIỂN KHAI
 │   ├── order-service/            # 6. Order (port 5006, order_db) — ĐÃ TRIỂN KHAI
 │   ├── cart-service/             # 7. Cart (port 5007, cart_db) — ĐÃ TRIỂN KHAI
 │   ├── payment-service/          # 8. Payment (port 5008, payment_db) — ĐÃ TRIỂN KHAI
 │   ├── review-service/           # 9. Review (port 5009, review_db) — ĐÃ TRIỂN KHAI
-│   └── notification-service/     # 10. Notification (port 5010, notification_db)
+│   └── marketing-service/        # 10. Marketing (port 5011, marketing_db) — ĐÃ TRIỂN KHAI
 └── infra/postgres/init-dbs.sql   # Script tạo các database PostgreSQL riêng
 ```
 
@@ -32,7 +32,9 @@ ceramic_shop/
 
 ### Khởi động cả hệ thống trên Windows
 
-Chuẩn bị `.env` cho Gateway và 8 service. Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
+Chuẩn bị `.env` cho Gateway và 10 microservice. Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
+
+Gateway dùng `CERAMIC_ASSISTANT_SERVICE_URL` trỏ tới Ceramic Assistant ở cổng `5010`. Cấu hình `CHATBOT_SERVICE_URL` và `CHATBOT_INTERNAL_SECRET` trong `services/ceramic-assistant-service/.env` để kết nối với FastAPI ở cổng `8019`. Khởi động FastAPI riêng từ repository `ceramic_shop_chatbot`.
 
 Từ thư mục gốc, chạy trong PowerShell:
 
@@ -62,6 +64,8 @@ Tạo một database PostgreSQL rỗng cho mỗi service. `infra/postgres/init-d
 | `cart-service` | `cart_db` | 5007 |
 | `payment-service` | `payment_db` | 5008 |
 | `review-service` | `review_db` | 5009 |
+| `marketing-service` | `marketing_db` | 5011 |
+| `ceramic-assistant-service` | `ceramic_assistant_db` | 5010 |
 
 Trong thư mục của từng service, sao chép `.env.example` thành `.env`. Điền `DATABASE_URL` của riêng service, các URL phụ thuộc và cùng một `INTERNAL_SERVICE_KEY` với Gateway. Sau đó chạy các lệnh sau.
 
@@ -76,6 +80,8 @@ npm run dev
 Policy có lệnh `npm run seed` tùy chọn cho môi trường cần chính sách mẫu. Nếu chuẩn bị nạp dữ liệu từ monolith, bỏ qua seed để giữ ID, nội dung nháp và bản công bố từ nguồn.
 
 ### Chạy Gateway và Frontend
+
+Identity gửi email xác thực tài khoản, đặt lại mật khẩu và xác nhận đổi mật khẩu trực tiếp qua Resend. Cấu hình `RESEND_API_KEY`, `EMAIL_FROM` và `FRONTEND_URL` trong `services/identity-service/.env`.
 
 1. **API Gateway (`:5000`)**
    ```bash
@@ -99,22 +105,31 @@ Policy có lệnh `npm run seed` tùy chọn cho môi trường cần chính sá
 
 ## Internal API Contracts (Service-to-Service)
 
-Tất cả các endpoint `/internal/*` bắt buộc truyền header `X-Internal-Service-Key` khớp biến môi trường `INTERNAL_SERVICE_KEY` và trả JSON chuẩn `{ success: true, data: ... }`.
+Các Internal API dưới đây nhận HTTP trực tiếp giữa các service. Bên gọi truyền `X-Internal-Service-Key` khớp với `INTERNAL_SERVICE_KEY`. Phản hồi thành công thường có dạng `{ success: true, data: ... }`.
 
-### 1. Các Internal API đã mở sẵn
+### 1. Các Internal API của Identity, Catalog, Cart, Payment, Return và Review
 
 | Service | Endpoint | Mục đích |
 | :--- | :--- | :--- |
 | `identity-service` (`:5001`) | `POST /internal/auth/verify` | Xác thực JWT & `sessionVersion` tập trung (Gateway / các service gọi) |
+| `identity-service` (`:5001`) | `GET /internal/users/stats` | Cung cấp thống kê tài khoản cho Dashboard của Order |
 | `identity-service` (`:5001`) | `GET /internal/users/:id` | Lấy thông tin public của 1 user (`id`, `name`, `email`, `role`, ...) |
 | `identity-service` (`:5001`) | `POST /internal/users/batch` | Lấy danh sách user theo mảng `ids` (tối đa 200) |
 | `identity-service` (`:5001`) | `GET /internal/users/:id/addresses/:addressId` | Đọc chi tiết địa chỉ giao hàng của user |
+| `catalog-service` (`:5002`) | `POST /internal/variants/lookup` | Đọc dữ liệu biến thể theo lô tối đa 100 ID |
+| `catalog-service` (`:5002`) | `GET /internal/chat/catalog-snapshot` | Cung cấp một snapshot Catalog gồm dữ liệu sản phẩm, thuộc tính, ánh xạ Domain KG, giá và ảnh cho chatbot |
+| `catalog-service` (`:5002`) | `POST /internal/products/batch` | Marketing gửi tối đa 100 `productIds` mỗi lượt với `newsletter: true` để xác minh sản phẩm đang bán, được tạo trong tháng theo giờ Việt Nam và có biến thể còn hàng với giá dương |
+| `catalog-service` (`:5002`) | `GET /internal/stats` | Cung cấp thống kê danh mục, sản phẩm và biến thể cho Dashboard |
+| `cart-service` (`:5007`) | `POST /internal/checkout/claims`, `GET /internal/checkout/claims/stale`, `GET /internal/checkout/claims/:id` | Giữ chỗ các mục giỏ hàng, đọc claim và tìm claim cần phục hồi |
+| `cart-service` (`:5007`) | `POST /internal/checkout/claims/:id/commit`, `POST /internal/checkout/claims/:id/release` | Hoàn tất hoặc giải phóng claim theo kết quả checkout |
 | `payment-service` (`:5008`) | `GET /internal/payments/orders/:orderId` | Lấy danh sách giao dịch VNPay của đơn hàng (phục vụ kiểm tra trước khi hủy đơn hết hạn) |
 | `return-service` (`:5003`) | `GET /internal/returns/by-order/:orderId` | Lấy các phiếu đổi trả (kèm `aiInspection`, `refund`) theo `orderId` |
+| `return-service` (`:5003`) | `GET /internal/returns/stats` | Cung cấp thống kê đổi trả và hoàn tiền cho Dashboard |
+| `policy-service` (`:5005`) | `GET /internal/chat/policies`, `GET /internal/chat/policies/:id` | Đọc nội dung công bố và ID chính sách. Endpoint theo ID cung cấp cả version nguồn để đối chiếu Policy Vector Index |
+| `review-service` (`:5009`) | `POST /internal/reviews/users/batch-count`, `POST /internal/reviews/by-order-details` | Đếm đánh giá theo người dùng và tra đánh giá theo chi tiết đơn hàng |
+| `review-service` (`:5009`) | `GET /internal/reviews/products/:productId/stats`, `GET /internal/reviews/stats` | Cung cấp thống kê đánh giá theo sản phẩm và cho Dashboard |
 
-### 2. Các Internal API yêu cầu `order-service` (`:5006`) cung cấp
-
-Để ghép End-to-End với `payment-service` và `return-service`, `order-service` cần cài đặt 5 endpoint sau:
+### 2. Các Internal API đã triển khai ở `order-service` (`:5006`)
 
 | Bên gọi | Endpoint phía `order-service` | Mục đích & Quy ước phản hồi |
 | :--- | :--- | :--- |
@@ -123,3 +138,10 @@ Tất cả các endpoint `/internal/*` bắt buộc truyền header `X-Internal-
 | `return-service` | `GET /internal/orders/eligible-for-return?customerId=...&windowDays=...` | Trả về mảng các đơn `COMPLETED` trong `windowDays` kèm `orderDetails` (gồm `id`, `productName`, `classification`, `unitPrice`, `quantity`, `subTotal`, `isReturnable`, `aiProductCode`, `image`). |
 | `return-service` | `GET /internal/orders/details/:orderDetailId/return-context?customerId=...` | Kiểm tra quyền sở hữu, `COMPLETED`, hạn đổi trả, `isReturnable === true` và trả snapshot đầy đủ để `return-service` khởi tạo phiếu `ReturnRequest`. |
 | `return-service` | `GET /internal/orders/by-code/:orderCode` | Tra cứu thông tin đơn hàng theo `orderCode` (phục vụ `GET /api/returns/order-lookup/:orderCode`). |
+| Catalog, Cart | `POST /internal/inventory/lookup` | Đọc tồn kho hiện tại theo lô tối đa 100 ID biến thể. |
+| Catalog | `PUT /internal/inventory/:variantId` | Khởi tạo tồn kho cho biến thể. Gửi lại cùng ID giữ nguyên dòng tồn kho đã có. |
+| Catalog | `GET /internal/products/:id/sold` | Đọc số lượng đã bán theo sản phẩm. |
+| Cart | `GET /internal/orders/checkout-claims/:claimId/outcome` | Xác định kết quả tạo đơn trước khi giải phóng claim. |
+| Identity | `POST /internal/orders/users/batch-summary` | Thống kê đơn hàng, chi tiêu và đơn gần nhất theo lô người dùng. |
+| Review | `GET /internal/orders/details/:id/review-context` | Đọc ngữ cảnh chi tiết đơn hàng để kiểm tra quyền đánh giá. |
+| Tương thích | `GET /internal/orders/:id`, `POST /internal/orders/:id/payment-result` | Các route vẫn còn trong mã nguồn. Client Payment hiện dùng `payment-context` và `payment-status`. |

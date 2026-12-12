@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+model ChatConversation {
+  id            String        @id @default(uuid())
+  userId        String
+  title         String
+  selectedModel String
+  contextState  Json?
+  nextSequence  Int           @default(0)
+  turnToken     String?
+  turnExpiresAt DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  messages      ChatMessage[]
+
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
+}
+
+model ChatMessage {
+  id             String           @id @default(uuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sequence       Int
+  requestId      String
+  role           ChatRole
+  content        String           @db.Text
+  requestedModel String?
+  usedModel      String?
+  resultStatus   String?
+  citations      Json?
+  products       Json?
+  clarification  Json?
+  warnings       Json?
+  createdAt      DateTime         @default(now())
+
+  @@unique([conversationId, sequence])
+  @@unique([conversationId, requestId, role])
+}

@@ -40,7 +40,9 @@ export const productApi = {
   // ==========================================
   // ADMIN & STAFF - QUẢN LÝ SẢN PHẨM & BIẾN THỂ
   // ==========================================
-  adminGetProducts: (params) => adminProductsCache.load(params, () => client.get('/products/admin', { params })),
+  adminGetProducts: (params, config) => config
+    ? client.get('/products/admin', { ...config, params })
+    : adminProductsCache.load(params, () => client.get('/products/admin', { params })),
   getCachedAdminProducts: (params) => adminProductsCache.peek(params),
   adminCreateProduct: (data) => afterCatalogChange(client.post('/products', data)),
   adminUpdateProduct: (id, data) => afterCatalogChange(client.patch(`/products/${id}`, data)),

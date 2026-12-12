@@ -8,6 +8,7 @@ process.env.INTERNAL_SERVICE_KEY = 'gw-test-key';
 let mockIdentityServer;
 let mockOrderServer;
 let mockPolicyServer;
+let mockMarketingServer;
 let gatewayServer;
 let gatewayUrl;
 
@@ -20,6 +21,14 @@ before(async () => {
         return res.end(JSON.stringify({ success: false, message: 'Bad internal key' }));
       }
       const token = req.headers.authorization;
+      if (token === 'Bearer unavailable-token') {
+        res.writeHead(503);
+        return res.end();
+      }
+      if (token === 'Bearer misconfigured-internal-key') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ code: 'INVALID_INTERNAL_SERVICE_KEY' }));
+      }
       if (token === 'Bearer valid-token' || token === 'Bearer policy-admin-token') {
         const user = token === 'Bearer policy-admin-token'
           ? { userId: 'u-admin', role: 'ADMIN' }
@@ -75,10 +84,20 @@ before(async () => {
   await new Promise((r) => mockIdentityServer.listen(0, '127.0.0.1', r));
   await new Promise((r) => mockOrderServer.listen(0, '127.0.0.1', r));
   await new Promise((r) => mockPolicyServer.listen(0, '127.0.0.1', r));
+  mockMarketingServer = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const allowed = url.pathname.includes('/admin/')
+      ? req.headers['x-user-role'] === 'ADMIN'
+      : url.searchParams.get('token') === 'fixture-token';
+    res.writeHead(allowed ? 200 : 403);
+    res.end();
+  });
+  await new Promise((r) => mockMarketingServer.listen(0, '127.0.0.1', r));
 
   process.env.IDENTITY_SERVICE_URL = `http://127.0.0.1:${mockIdentityServer.address().port}`;
   process.env.ORDER_SERVICE_URL = `http://127.0.0.1:${mockOrderServer.address().port}`;
   process.env.POLICY_SERVICE_URL = `http://127.0.0.1:${mockPolicyServer.address().port}`;
+  process.env.MARKETING_SERVICE_URL = `http://127.0.0.1:${mockMarketingServer.address().port}`;
 
   const { createGatewayApp } = require('../src/app');
   const app = createGatewayApp();
@@ -95,16 +114,43 @@ after(async () => {
   await new Promise((r) => mockIdentityServer.close(r));
   await new Promise((r) => mockOrderServer.close(r));
   await new Promise((r) => mockPolicyServer.close(r));
+  await new Promise((r) => mockMarketingServer.close(r));
 });
 
 describe('API Gateway smoke tests', () => {
-  it('GET /health and /health/routes return 200 with 10-service routing table', async () => {
+  it('leaves Newsletter public and distinguishes admin authentication, authorization and Identity outages', async () => {
+    const publicUrl = `${gatewayUrl}/api/v1/newsletter/unsubscribe?token=fixture-token`;
+    const publicResponse = await fetch(publicUrl, { headers: { Authorization: 'Bearer unavailable-token' } });
+    assert.equal(publicResponse.status, 200);
+    const adminUrl = `${gatewayUrl}/api/v1/admin/newsletter/subscribers`;
+    for (const [token, status] of [
+      ['invalid-token', 401], ['valid-token', 403], ['unavailable-token', 503],
+      ['misconfigured-internal-key', 503], ['policy-admin-token', 200],
+    ]) {
+      const response = await fetch(adminUrl, { headers: { Authorization: `Bearer ${token}` } });
+      assert.equal(response.status, status);
+    }
+  });
+
+  it('omits unsubscribe query data from log paths and unmatched-route errors', async () => {
+    const originalUrl = '/missing?token=fixture-token';
+    const morgan = require('morgan');
+    assert.equal(morgan['request-path']({ originalUrl }), '/missing');
+    const response = await fetch(gatewayUrl + originalUrl);
+    assert.equal(response.status, 404);
+    assert.doesNotMatch(await response.text(), /fixture-token/);
+  });
+  it('GET /health and /health/routes report only configured service routes', async () => {
     const res1 = await fetch(`${gatewayUrl}/health`);
     assert.equal(res1.status, 200);
     const res2 = await fetch(`${gatewayUrl}/health/routes`);
     const body2 = await res2.json();
     assert.equal(res2.status, 200);
-    assert.ok(body2.routes.length >= 10);
+    assert.deepEqual([...new Set(body2.routes.map(({ service }) => service))].sort(), [
+      'cart-service', 'catalog-service', 'ceramic-assistant-service', 'identity-service',
+      'marketing-service', 'order-service', 'payment-service', 'policy-service',
+      'return-service', 'review-service',
+    ]);
   });
 
   it('Public /api/v1/auth/* proxies to identity-service and strips spoofed X-User-Id', async () => {
@@ -126,6 +172,16 @@ describe('API Gateway smoke tests', () => {
 
   it('Protected /api/v1/admin/policies rejects unauthenticated request with 401', async () => {
     const res = await fetch(`${gatewayUrl}/api/v1/admin/policies`);
+    assert.equal(res.status, 401);
+  });
+
+  it('Protected /api/v1/admin/newsletter/subscribers rejects unauthenticated request with 401', async () => {
+    const res = await fetch(`${gatewayUrl}/api/v1/admin/newsletter/subscribers`);
+    assert.equal(res.status, 401);
+  });
+
+  it('Protected /api/v1/chat/models rejects unauthenticated request with 401', async () => {
+    const res = await fetch(`${gatewayUrl}/api/v1/chat/models`);
     assert.equal(res.status, 401);
   });
 

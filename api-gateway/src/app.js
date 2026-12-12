@@ -19,6 +19,12 @@ function parseTrustProxy(value, defaultValue = false) {
   return normalized;
 }
 
+function requestPath(req) {
+  return String(req.originalUrl || req.url || '').split('?', 1)[0];
+}
+
+morgan.token('request-path', requestPath);
+
 function createGatewayApp() {
   const app = express();
   app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY, false));
@@ -27,7 +33,7 @@ function createGatewayApp() {
   app.use(cors({ origin: true, credentials: true }));
   if (process.env.NODE_ENV !== 'test') {
     app.use(
-      morgan('dev', {
+      morgan(':method :request-path :status :response-time ms - :res[content-length]', {
         skip: (req) => /^\/api(?:\/v1)?\/payments\/vnpay\/(?:return|ipn)\/?$/i.test(req.path),
       })
     );
@@ -104,7 +110,7 @@ function createGatewayApp() {
   }
 
   app.use((req, res) => {
-    res.status(404).json({ success: false, message: `Route không tồn tại trên API Gateway: ${req.originalUrl}` });
+    res.status(404).json({ success: false, message: `Route không tồn tại trên API Gateway: ${requestPath(req)}` });
   });
 
   return app;

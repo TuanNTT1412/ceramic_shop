@@ -33,9 +33,9 @@ function getServiceRoutes() {
       authMode: 'optional',
     },
     {
-      name: 'ceramic-assistant',
+      name: 'ceramic-assistant-service',
       prefixes: ['/chat'],
-      target: process.env.CHATBOT_SERVICE_URL || 'http://localhost:8019',
+      target: process.env.CERAMIC_ASSISTANT_SERVICE_URL || 'http://localhost:5010',
       authMode: 'required',
     },
     {
@@ -76,10 +76,16 @@ function getServiceRoutes() {
       authMode: 'optional',
     },
     {
-      name: 'notification-service',
-      prefixes: ['/newsletter', '/notifications'],
-      target: process.env.NOTIFICATION_SERVICE_URL || 'http://localhost:5010',
-      authMode: 'optional',
+      name: 'marketing-service',
+      prefixes: ['/newsletter'],
+      target: process.env.MARKETING_SERVICE_URL || 'http://localhost:5011',
+      authMode: 'public',
+    },
+    {
+      name: 'marketing-service',
+      prefixes: ['/admin/newsletter'],
+      target: process.env.MARKETING_SERVICE_URL || 'http://localhost:5011',
+      authMode: 'required',
     },
   ];
 }

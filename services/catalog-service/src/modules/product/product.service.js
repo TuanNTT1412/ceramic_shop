@@ -5,6 +5,7 @@ const { allocateProductVersion, recordProductChange } = require('./product-outbo
 const { queueInitialStock, withStock } = require('./catalog-inventory')
 const { serviceRequest } = require('../../clients/service-client')
 const cloudinaryClient = require('../../clients/cloudinary.client')
+const { findNewsletterProducts, newsletterMonth } = require('./newsletter-products')
 
 const variantInclude = { images: true, attributeAssignments: selectAssignments() }
 const productInclude = {
@@ -373,6 +374,12 @@ const getProductsForAdmin = async (query) => {
     // Admin có thể chọn lọc theo trạng thái hoặc bỏ trống để xem tất cả
     if (isActive !== undefined && isActive !== '') {
         where.isActive = isActive === 'true' || isActive === true
+    }
+
+    if (query.newsletter === 'true') {
+        const products = await findNewsletterProducts(where, newsletterMonth())
+        return { page, limit, total: products.length, totalPages: Math.ceil(products.length / limit),
+            products: products.slice(skip, skip + limit) }
     }
 
     const [total, products] = await Promise.all([

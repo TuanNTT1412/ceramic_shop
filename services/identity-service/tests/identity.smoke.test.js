@@ -46,6 +46,7 @@ describe('Identity Service smoke tests', () => {
       body: JSON.stringify({ token: 'fake' }),
     });
     assert.equal(res.status, 401);
+    assert.equal((await res.json()).code, 'INVALID_INTERNAL_SERVICE_KEY');
   });
 
   it('POST /internal/auth/verify rejects invalid JWT when internal key is valid', async () => {
@@ -58,6 +59,7 @@ describe('Identity Service smoke tests', () => {
       body: JSON.stringify({ token: 'invalid.jwt.token' }),
     });
     assert.equal(res.status, 401);
+    assert.notEqual((await res.json()).code, 'INVALID_INTERNAL_SERVICE_KEY');
   });
 
   it('POST /api/v1/auth/login validates malformed payload with 400', async () => {
