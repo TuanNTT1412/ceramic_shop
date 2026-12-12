@@ -80,35 +80,39 @@ const ImagePickerField = ({
   value,
   onChange,
   required = false,
-  helpText = 'Hỗ trợ JPG, PNG, WEBP (tối đa 10MB). Nhấp chọn hoặc kéo thả ảnh từ máy tính.',
+  helpText = 'Hỗ trợ JPG, PNG, WEBP, GIF (tối đa 5MB). Ảnh sẽ tự động tải lên Cloudinary.',
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef(null);
 
   const handleProcessFile = async (file) => {
     if (!file) return;
+    setUploadError('');
     if (!file.type.startsWith('image/')) {
-      alert('Vui lòng chỉ chọn tệp hình ảnh (JPG, PNG, WEBP, GIF...)');
+      setUploadError('Vui lòng chỉ chọn tệp hình ảnh (JPG, PNG, WEBP, GIF).');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      alert('Dung lượng tệp vượt quá 10MB. Vui lòng chọn ảnh dung lượng nhẹ hơn.');
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Dung lượng tệp vượt quá 5MB. Vui lòng chọn ảnh nhẹ hơn.');
       return;
     }
 
     try {
-      const compressed = await compressImageToWebSafe(file);
-      onChange(compressed);
+      setIsUploading(true);
+      const res = await productApi.adminUploadImage(file);
+      const uploadedUrl = res?.data?.imageUrl || res?.imageUrl;
+      if (!uploadedUrl) {
+        throw new Error('Máy chủ không trả về đường dẫn ảnh sau khi tải lên.');
+      }
+      onChange(uploadedUrl);
     } catch (err) {
-      console.warn('Lỗi nén ảnh, chuyển sang nạp ảnh trực tiếp:', err);
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        if (e.target?.result) {
-          onChange(e.target.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      const msg = err?.response?.data?.message || err?.message || 'Không thể tải ảnh lên Cloudinary.';
+      setUploadError(msg);
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -156,9 +160,14 @@ const ImagePickerField = ({
         id={id}
         type="file"
         accept="image/*"
+        disabled={isUploading}
         onChange={handleFileInputChange}
         className="hidden"
       />
+
+      {uploadError && (
+        <p className="text-[11px] text-error font-medium">{uploadError}</p>
+      )}
 
       {showUrlInput ? (
         <div className="flex gap-2">
@@ -169,6 +178,11 @@ const ImagePickerField = ({
             placeholder="Dán link ảnh đầy đủ (https://...)"
             className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant/40 rounded-md text-xs text-on-surface outline-none focus:border-primary font-body"
           />
+        </div>
+      ) : isUploading ? (
+        <div className="border-2 border-dashed border-primary/50 rounded-md p-4 sm:p-5 flex items-center justify-center gap-2.5 bg-primary/5 text-primary">
+          <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+          <span className="text-xs font-semibold font-label">Đang tải ảnh lên Cloudinary...</span>
         </div>
       ) : (
         <div>
@@ -910,6 +924,47 @@ export const AdminProductsPage = () => {
       );
     } catch (err) {
       const errorMsg = err?.response?.data?.message || 'Không thể cập nhật ảnh chính trên máy chủ';
+      toast.error(errorMsg);
+    }
+  };
+
+  const handleDeleteImage = async (image) => {
+    if (!selectedVariantForImages) return;
+    if (!window.confirm('Bạn có chắc muốn xóa hình ảnh này khỏi biến thể?')) return;
+    const { product, variant } = selectedVariantForImages;
+
+    try {
+      const res = await productApi.adminDeleteImage(image.id);
+      const promoted = res?.data?.promotedImage || null;
+      const updatedImages = (variant.images || [])
+        .filter((img) => img.id !== image.id)
+        .map((img) => (promoted && img.id === promoted.id ? { ...img, ...promoted, isPrimary: true } : img));
+
+      const nextPrimaryUrl =
+        updatedImages.find((img) => img.isPrimary)?.imageUrl ||
+        updatedImages[0]?.imageUrl ||
+        null;
+
+      const updatedVariant = {
+        ...variant,
+        imageUrl: nextPrimaryUrl,
+        images: updatedImages,
+      };
+
+      setSelectedVariantForImages({ product, variant: updatedVariant });
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== product.id) return p;
+          return {
+            ...p,
+            primaryImage: p.variants[0]?.id === variant.id ? nextPrimaryUrl : p.primaryImage,
+            variants: p.variants.map((v) => (v.id === variant.id ? updatedVariant : v)),
+          };
+        })
+      );
+      toast.success('Đã xóa hình ảnh thành công!');
+    } catch (err) {
+      const errorMsg = err?.response?.data?.message || 'Không thể xóa hình ảnh trên máy chủ';
       toast.error(errorMsg);
     }
   };
@@ -1921,17 +1976,28 @@ export const AdminProductsPage = () => {
                         />
                       </div>
 
-                      {!img.isPrimary && (
+                      <div className="flex items-center gap-2">
+                        {!img.isPrimary && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrimaryImage(img)}
+                            className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-0.5 font-label cursor-pointer"
+                            title="Đặt làm ảnh chính (isPrimary = true)"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">star</span>
+                            <span>Đặt chính</span>
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleSetPrimaryImage(img)}
-                          className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-0.5 font-label cursor-pointer"
-                          title="Đặt làm ảnh chính (isPrimary = true)"
+                          onClick={() => handleDeleteImage(img)}
+                          className="text-[11px] font-semibold text-error hover:underline flex items-center gap-0.5 font-label cursor-pointer"
+                          title="Xóa ảnh khỏi biến thể"
                         >
-                          <span className="material-symbols-outlined text-[14px]">star</span>
-                          <span>Đặt chính</span>
+                          <span className="material-symbols-outlined text-[14px]">delete</span>
+                          <span>Xóa</span>
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 ))}
