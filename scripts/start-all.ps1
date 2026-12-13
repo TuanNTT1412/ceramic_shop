@@ -308,7 +308,8 @@ try {
     }
     if ($portErrors.Count) { throw ($portErrors -join [Environment]::NewLine) }
 
-    Write-Host 'Workers: Catalog inventory sync ON; Order cart finalization retries ON (normal npm start).'
+    Write-Host 'Workers: Order cart finalization retries ON (normal npm start).'
+    Write-Host 'RabbitMQ inventory publisher/consumer are started separately (see README).'
     $expiry = if ($config.expiryEnabled) { 'ON' } else { 'OFF' }
     Write-Host "Workers: Order VNPay expiration $expiry (VNPAY_EXPIRY_WORKER_ENABLED); no external Outbox consumer started."
     $sessionId = [guid]::NewGuid()

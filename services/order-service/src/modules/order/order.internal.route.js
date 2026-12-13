@@ -9,6 +9,7 @@ const { getPaymentContext, syncOrderPayment } = require('./order-payment');
 const { getEligibleReturns, getReturnContext, getReturnOrderByCode } = require('./order-return');
 const { getUserOrderSummaries } = require('./order-user-stats');
 const { getCheckoutOutcome } = require('./order-checkout');
+const { quantity, catalogVersion, initializeStock } = require('./inventory-initialization');
 
 const router = Router();
 router.use(requireInternalKey);
@@ -38,17 +39,8 @@ router.post('/inventory/lookup', validate(z.object({
   res.json({ success: true, data });
 });
 
-router.put('/inventory/:variantId', validate(z.object({
-  quantity: z.number().int().min(0).max(2_147_483_647),
-  catalogVersion: z.string().regex(/^[1-9]\d{0,18}$/).refine((value) => {
-    try { return BigInt(value) <= 9_223_372_036_854_775_807n; } catch { return false; }
-  }),
-})), async (req, res) => {
-  await prisma.$executeRaw`
-    INSERT INTO "InventoryStock" ("variantId", "quantity", "catalogVersion")
-    VALUES (${req.params.variantId}, ${req.body.quantity}::integer, ${BigInt(req.body.catalogVersion)})
-    ON CONFLICT ("variantId") DO NOTHING
-  `;
+router.put('/inventory/:variantId', validate(z.object({ quantity, catalogVersion })), async (req, res) => {
+  await initializeStock(req.params.variantId, req.body);
   res.json({ success: true, data: null });
 });
 
