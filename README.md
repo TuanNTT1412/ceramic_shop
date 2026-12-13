@@ -48,7 +48,7 @@ Từ thư mục gốc, chạy trong PowerShell:
 
 `start-all.ps1` mở một cửa sổ PowerShell có tiêu đề riêng cho mỗi thành phần, kiểm tra cổng và chờ HTTP health trước khi báo sẵn sàng. Địa chỉ mặc định là Frontend `http://127.0.0.1:5173` và Gateway `http://127.0.0.1:5000`. Nếu đổi cổng Gateway, cập nhật cả proxy `/api` trong `frontend/vite.config.js`. `stop-all.ps1` chỉ dừng cây tiến trình do script khởi động trong checkout hiện tại.
 
-Script dùng `npm start` cho Backend và `npm run dev` cho Frontend, không chạy migration, seed hoặc reset. Khi dùng lệnh khởi động bình thường, Catalog chạy đồng bộ tồn kho và Order chạy thử lại xác nhận giỏ hàng. Order chỉ chạy worker hết hạn VNPay khi `VNPAY_EXPIRY_WORKER_ENABLED=true`. Dùng cấu hình database và tích hợp dành cho kiểm thử thủ công, vì worker và thao tác trên giao diện có thể ghi dữ liệu.
+Script dùng `npm start` cho Backend và `npm run dev` cho Frontend, không chạy migration, seed hoặc reset. Order chạy thử lại xác nhận giỏ hàng và chỉ chạy worker hết hạn VNPay khi `VNPAY_EXPIRY_WORKER_ENABLED=true`. Để biến thể mới có tồn kho, khởi động riêng consumer Order và publisher Catalog theo [hướng dẫn RabbitMQ](#khởi-tạo-tồn-kho-qua-rabbitmq). Dùng cấu hình database và tích hợp dành cho kiểm thử thủ công, vì worker và thao tác trên giao diện có thể ghi dữ liệu.
 
 ### Khởi tạo database theo service
 
@@ -105,7 +105,7 @@ Identity gửi email xác thực tài khoản, đặt lại mật khẩu và xá
 
 ### Đồng bộ Product KG và Policy Vector Index qua RabbitMQ
 
-Catalog và Policy ghi Outbox trong cùng giao dịch với dữ liệu nghiệp vụ. Mỗi service có publisher chạy riêng bằng `npm run projection:publish` từ thư mục service, dùng `DATABASE_URL` của mình và `PROJECTION_RABBITMQ_URL`. Cần giữ thư mục `infra/` khi triển khai publisher. `start-all.ps1` khởi động HTTP như trước. Sự kiện `INVENTORY_SYNC_REQUESTED` vẫn thuộc worker khởi tạo tồn hiện có.
+Catalog và Policy ghi Outbox trong cùng giao dịch với dữ liệu nghiệp vụ. Mỗi service có publisher chạy riêng bằng `npm run projection:publish` từ thư mục service, dùng `DATABASE_URL` của mình và `PROJECTION_RABBITMQ_URL`. Cần giữ thư mục `infra/` khi triển khai publisher. `start-all.ps1` khởi động HTTP như trước. Sự kiện `INVENTORY_SYNC_REQUESTED` dùng publisher và queue riêng.
 
 Thứ tự chạy local với dữ liệu thử nghiệm cô lập:
 
@@ -118,6 +118,29 @@ Trước khi bật trên hệ thống thật, xuất bản kiểm kê chỉ đ�
 Queue `ceramic.projection.product-kg.v1` và `ceramic.projection.policy-vector.v1` có retry queue và DLQ riêng. Khi xử lý DLQ, giữ nguyên body, `eventId` và version để đối soát với Outbox và checkpoint. Sửa nguyên nhân, xác minh snapshot, rồi phát lại message đã chọn vào queue nguồn với publish confirm và bỏ header `projection-retry` cũ. Chỉ xác nhận/xóa bản DLQ sau khi message phát lại được broker xác nhận và định tuyến. Tạm dừng publisher trước nếu cần chặn phát thêm, sau đó dừng consumer. Giữ lại queue và dấu `publishedAt` để tiếp tục từ trạng thái hiện có.
 
 API projection đọc snapshot và version trong cùng giao dịch `RepeatableRead`. Catalog cung cấp `GET /internal/chat/catalog-snapshot/:kind/:id` với `kind` là `product`, `category` hoặc `attribute-value`. Policy tái sử dụng `GET /internal/chat/policies/:id`. Hai endpoint yêu cầu `X-Internal-Service-Key`.
+
+### Khởi tạo tồn kho qua RabbitMQ
+
+Catalog ghi `INVENTORY_SYNC_REQUESTED` cùng giao dịch tạo biến thể. Publisher gửi riêng vào `ceramic.order.inventory-init.v1`. Message mang `variantId`, `quantity` và `aggregateVersion` dạng chuỗi, dùng trực tiếp làm `catalogVersion` trong Order. Order khởi tạo một lần theo ID biến thể, kể cả tồn bằng 0. Khi gửi lại, dòng tồn đã có giữ nguyên số lượng và version. Catalog ghi `publishedAt` sau broker confirm và kiểm tra routing. Các bản ghi HTTP cũ có `PROCESSED` tiếp tục được giữ làm lịch sử. Sử dụng lại schema Outbox và InventoryStock hiện hành.
+
+Trên Windows, dùng RabbitMQ 4.x với vhost riêng. Nếu còn bộ portable từ đợt 1, dùng `rabbitmq-server.bat` trong thư mục `$env:TEMP\ceramic-projection-rabbit4\rabbitmq_server-4.4.1\sbin`. Đặt `ERLANG_HOME` trỏ vào Erlang portable, `RABBITMQ_BASE` vào thư mục dữ liệu thử, `RABBITMQ_NODE_IP_ADDRESS=127.0.0.1` và `RABBITMQ_NODE_PORT=15672`. Cấp quyền publisher và consumer trên vhost rồi cấu hình cùng đích `INVENTORY_RABBITMQ_URL` cho Catalog và Order, ví dụ `amqp://<user>:<password>@127.0.0.1:15672/ceramic_inventory_test`. Khi cần cài dependencies, chạy `npm.cmd ci` trong cả hai service. Sau khi database đã có các migration hiện hành, chạy các lệnh ở hai terminal riêng:
+
+| Thứ tự | Thư mục | Lệnh |
+| --- | --- | --- |
+| 1 | `services/order-service` | `npm.cmd run inventory:consume`. Chờ log `Order inventory consumer ready`. |
+| 2 | `services/catalog-service` | `npm.cmd run inventory:publish` |
+
+`start-all.ps1` không tự bật hai tiến trình RabbitMQ này. Dùng **Ctrl+C** trong từng terminal để dừng chúng.
+
+Consumer khai báo queue khi khởi động. Dùng `npm.cmd run inventory:consume -- --declare-only` khi chỉ cần tạo topology. Consumer ACK sau khi câu lệnh DB commit hoặc xác nhận dòng tồn đã có. Lỗi tạm thời chuyển qua retry queue với thời gian chờ 5, 30 và 120 giây. Payload lỗi hoặc hết lượt thử chuyển vào `ceramic.order.inventory-init.v1.dlq`. Khi phát lại từ DLQ, giữ nguyên body và `eventId`, bỏ header `inventory-retry` cũ và chỉ xóa bản DLQ sau publish confirm đã định tuyến.
+
+**Cắt chuyển từ worker HTTP cũ**
+
+1. Tạm ngừng ghi Catalog hoặc bố trí cửa sổ bảo trì. Dừng mọi tiến trình Catalog phiên bản cũ vì chúng tự khởi động worker HTTP. Chờ lượt gửi đang chạy hoàn tất, đối chiếu các bản ghi `PROCESSING` và lease đang mở. Chỉ tiếp tục khi đã xác nhận tiến trình cũ kết thúc và sẽ không tự khởi động lại.
+2. Đối soát `INVENTORY_SYNC_REQUESTED` theo ID, variant, version, `status`, lease và `publishedAt` với dòng tồn thực tế của Order. Giữ nguyên lịch sử `PROCESSED`. Xử lý từng bản `PROCESSING` hoặc `DEAD` đã xác minh trước khi cho phát lại. Nếu một biến thể đã có tồn, dùng sự hiện diện của dòng tồn để đối chiếu và giữ số lượng hiện hành, vì checkout có thể đã thay đổi nó.
+3. Triển khai bản Catalog mới, bật consumer Order và publisher Catalog theo thứ tự ở trên. Publisher chỉ lấy bản ghi `PENDING` có `publishedAt` rỗng. Theo dõi backlog, DLQ và xác nhận dòng tồn xuất hiện ở Order. Dấu `publishedAt` chỉ xác nhận broker đã nhận. Giữ endpoint PUT tương thích cho caller ngoài repo đã được cấp quyền, đồng thời ngừng mọi worker khởi tạo tồn qua HTTP trong lần cắt chuyển.
+
+Nếu cần quay về bản Catalog cũ, dừng publisher và consumer tồn trước và đối soát các message đã phát, các queue retry/DLQ và dòng tồn Order. Worker HTTP ở bản cũ chọn theo `status` nên có thể lấy lại bản ghi `PENDING` đã có `publishedAt`.
 
 ## Internal API Contracts (Service-to-Service)
 
@@ -155,7 +178,7 @@ Các Internal API dưới đây nhận HTTP trực tiếp giữa các service. B
 | `return-service` | `GET /internal/orders/details/:orderDetailId/return-context?customerId=...` | Kiểm tra quyền sở hữu, `COMPLETED`, hạn đổi trả, `isReturnable === true` và trả snapshot đầy đủ để `return-service` khởi tạo phiếu `ReturnRequest`. |
 | `return-service` | `GET /internal/orders/by-code/:orderCode` | Tra cứu thông tin đơn hàng theo `orderCode` (phục vụ `GET /api/returns/order-lookup/:orderCode`). |
 | Catalog, Cart | `POST /internal/inventory/lookup` | Đọc tồn kho hiện tại theo lô tối đa 100 ID biến thể. |
-| Catalog | `PUT /internal/inventory/:variantId` | Khởi tạo tồn kho cho biến thể. Gửi lại cùng ID giữ nguyên dòng tồn kho đã có. |
+| Caller nội bộ tương thích | `PUT /internal/inventory/:variantId` | Khởi tạo tồn kho cho biến thể. Gửi lại cùng ID giữ nguyên dòng tồn kho đã có. Catalog mới gửi sự kiện qua RabbitMQ. |
 | Catalog | `GET /internal/products/:id/sold` | Đọc số lượng đã bán theo sản phẩm. |
 | Cart | `GET /internal/orders/checkout-claims/:claimId/outcome` | Xác định kết quả tạo đơn trước khi giải phóng claim. |
 | Identity | `POST /internal/orders/users/batch-summary` | Thống kê đơn hàng, chi tiêu và đơn gần nhất theo lô người dùng. |

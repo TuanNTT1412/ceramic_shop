@@ -6,11 +6,16 @@ async function openPublisher(amqp, url) {
   const connection = await amqp.connect(url, { timeout: CONFIRM_TIMEOUT_MS });
   let channel;
   let failure;
+  let signalClosed;
+  const closed = new Promise(resolve => { signalClosed = resolve; });
   // amqplib 0.10 exposes no forced close. Destroy with an error so the
   // library's socket-error handler clears heartbeats and rejects pending work.
   const abort = error => connection.connection.stream.destroy(error);
   connection.on('error', error => { failure = error; });
-  connection.on('close', () => { failure ??= new Error('RabbitMQ connection closed'); });
+  connection.on('close', () => {
+    failure ??= new Error('RabbitMQ connection closed');
+    signalClosed();
+  });
   try {
     channel = await connection.createConfirmChannel();
   } catch (error) {
@@ -18,16 +23,19 @@ async function openPublisher(amqp, url) {
     throw error;
   }
 
-  let returnedId;
+  let returned;
   channel.on('error', error => { failure = error; });
-  channel.on('close', () => { failure ??= new Error('RabbitMQ channel closed'); });
-  channel.on('return', message => { returnedId = message.properties.messageId; });
+  channel.on('close', () => {
+    failure ??= new Error('RabbitMQ channel closed');
+    signalClosed();
+  });
+  channel.on('return', () => { returned = true; });
 
   // Exactly one publish is in flight on this channel. RabbitMQ returns
   // mandatory unroutable messages before sending their publisher confirm.
-  async function publish(queue, event) {
+  async function publishMessage(queue, body, properties) {
     if (failure) throw failure;
-    returnedId = undefined;
+    returned = false;
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         const error = new Error('RabbitMQ confirm timed out');
@@ -35,15 +43,15 @@ async function openPublisher(amqp, url) {
         reject(error);
       }, CONFIRM_TIMEOUT_MS);
       try {
-        channel.sendToQueue(queue, Buffer.from(JSON.stringify(event)), {
+        channel.sendToQueue(queue, body, {
+          ...properties,
           mandatory: true,
           persistent: true,
           contentType: 'application/json',
-          messageId: event.eventId,
         }, error => {
           clearTimeout(timer);
           if (error) reject(error);
-          else if (returnedId === event.eventId) reject(new Error('RabbitMQ message was unroutable'));
+          else if (returned) reject(new Error('RabbitMQ message was unroutable'));
           else resolve();
         });
       } catch (error) {
@@ -54,7 +62,11 @@ async function openPublisher(amqp, url) {
   }
 
   return {
-    publish,
+    channel,
+    closed,
+    publishMessage,
+    publish: (queue, event) =>
+      publishMessage(queue, Buffer.from(JSON.stringify(event)), { messageId: event.eventId }),
     close() {
       failure ??= new Error('RabbitMQ publisher closed');
       abort(failure);
@@ -85,12 +97,17 @@ function publishNext(prisma, sql, join, options, publish) {
   }, { timeout: 12_000 });
 }
 
-async function runPublisher(prisma, Prisma, amqp, options) {
-  const raw = process.env.PROJECTION_RABBITMQ_URL?.trim();
-  if (!raw || !/^amqps?:\/\//.test(raw)) throw new Error('Configure PROJECTION_RABBITMQ_URL');
+function brokerUrl(envName) {
+  const raw = process.env[envName]?.trim();
+  if (!raw || !/^amqps?:\/\//.test(raw)) throw new Error('Configure ' + envName);
   // Ensure idle connections notice broker loss even when no event is available.
   const url = new URL(raw);
   url.searchParams.set('heartbeat', '15');
+  return url.toString();
+}
+
+async function runPublisher(prisma, Prisma, amqp, options) {
+  const url = brokerUrl(options.urlEnv ?? 'PROJECTION_RABBITMQ_URL');
   let broker;
   let stopped = false;
   let delay = 1_000;
@@ -100,7 +117,7 @@ async function runPublisher(prisma, Prisma, amqp, options) {
   try {
     while (!stopped) {
       try {
-        broker ??= await openPublisher(amqp, url.toString());
+        broker ??= await openPublisher(amqp, url);
         const sent = await publishNext(prisma, Prisma.sql, Prisma.join, options, broker.publish);
         delay = 1_000;
         if (!sent) await sleep(delay);
@@ -108,7 +125,7 @@ async function runPublisher(prisma, Prisma, amqp, options) {
         broker?.close();
         broker = undefined;
         if (stopped) break;
-        console.error(options.source + ' projection publisher failed; will retry');
+        console.error(options.source + ' publisher for ' + options.queue + ' failed; will retry');
         await sleep(delay);
         delay = Math.min(delay * 2, 30_000);
       }
@@ -121,4 +138,4 @@ async function runPublisher(prisma, Prisma, amqp, options) {
   }
 }
 
-module.exports = { openPublisher, publishNext, runPublisher };
+module.exports = { brokerUrl, openPublisher, publishNext, runPublisher };

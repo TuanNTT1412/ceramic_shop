@@ -5,7 +5,6 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const routes = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
-const { startInventorySyncWorker } = require('./modules/product/catalog-inventory');
 
 const app = express();
 
@@ -26,8 +25,7 @@ app.use(errorHandler);
 if (require.main === module) {
   const port = Number(process.env.PORT || 5002);
   const host = process.env.BIND_HOST || '127.0.0.1';
-  const server = app.listen(port, host, () => console.log(`[catalog-service] running on ${host}:${port}`));
-  server.once('close', startInventorySyncWorker());
+  app.listen(port, host, () => console.log(`[catalog-service] running on ${host}:${port}`));
 }
 
 module.exports = app;
