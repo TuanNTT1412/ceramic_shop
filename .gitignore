@@ -2,6 +2,8 @@ node_modules/
 .env
 .env.local
 .env.*.local
+docker/*.env
+docker/env/
 .codegraph/
 dist/
 coverage/

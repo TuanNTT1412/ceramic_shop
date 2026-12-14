@@ -32,7 +32,7 @@ ceramic_shop/
 
 ### Khởi động cả hệ thống trên Windows
 
-Chuẩn bị `.env` cho Gateway và 10 microservice. Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
+Đặt bộ cấu hình được cấp theo cột Windows trong bảng [Tệp cấu hình Backend](#tệp-cấu-hình-backend). Chạy `npm ci` trong từng thành phần và `npm run prisma:generate` trong service nếu chưa có Prisma Client. Dùng Node.js tương thích với Vite, từ 20.19 trong nhánh 20.x hoặc từ 22.12.
 
 Gateway dùng `CERAMIC_ASSISTANT_SERVICE_URL` trỏ tới Ceramic Assistant ở cổng `5010`. Cấu hình `CHATBOT_SERVICE_URL` và `CHATBOT_INTERNAL_SECRET` trong `services/ceramic-assistant-service/.env` để kết nối với FastAPI ở cổng `8019`. Khởi động FastAPI riêng từ repository `ceramic_shop_chatbot`.
 
@@ -49,6 +49,108 @@ Từ thư mục gốc, chạy trong PowerShell:
 `start-all.ps1` mở một cửa sổ PowerShell có tiêu đề riêng cho mỗi thành phần, kiểm tra cổng và chờ HTTP health trước khi báo sẵn sàng. Địa chỉ mặc định là Frontend `http://127.0.0.1:5173` và Gateway `http://127.0.0.1:5000`. Nếu đổi cổng Gateway, cập nhật cả proxy `/api` trong `frontend/vite.config.js`. `stop-all.ps1` chỉ dừng cây tiến trình do script khởi động trong checkout hiện tại.
 
 Script dùng `npm start` cho Backend và `npm run dev` cho Frontend, không chạy migration, seed hoặc reset. Order chạy thử lại xác nhận giỏ hàng và chỉ chạy worker hết hạn VNPay khi `VNPAY_EXPIRY_WORKER_ENABLED=true`. Để biến thể mới có tồn kho, khởi động riêng consumer Order và publisher Catalog theo [hướng dẫn RabbitMQ](#khởi-tạo-tồn-kho-qua-rabbitmq). Dùng cấu hình database và tích hợp dành cho kiểm thử thủ công, vì worker và thao tác trên giao diện có thể ghi dữ liệu.
+
+### Chạy Docker Compose với dữ liệu thử
+
+Dùng Docker Engine với Linux containers và Docker Compose v2.24.4 trở lên. Với Docker Desktop cài theo người dùng trên Windows, nếu PowerShell chưa tìm thấy `docker`, thêm `$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin` vào PATH của phiên hiện tại. Đặt tệp cấu hình fixture do người quản lý dự án cấp tại `docker/fixture.env` và truyền tệp này vào `docker compose --env-file` như bên dưới. Tệp này cấp cấu hình RabbitMQ, mật khẩu PostgreSQL fixture, khóa nội bộ và hai khóa JWT của fixture. Compose dùng database và volume riêng cho phiên thử. Bốn worker RabbitMQ JavaScript dùng profile `messaging`.
+
+```powershell
+if (-not (Test-Path -LiteralPath 'docker/fixture.env' -PathType Leaf)) {
+    throw 'Đặt tệp cấu hình fixture được cấp tại docker/fixture.env trước khi chạy Compose.'
+}
+$dc = @('-p', 'ceramic-fixture', '--env-file', 'docker/fixture.env',
+        '-f', 'compose.yaml', '-f', 'compose.fixture.yaml')
+docker compose @dc config --quiet
+docker compose @dc build
+docker compose @dc pull postgres-fixture rabbitmq
+docker compose @dc up -d --wait postgres-fixture
+```
+
+Migrate riêng từng database trước khi khởi động API. Đoạn lệnh dưới kiểm tra endpoint nội bộ, tên database và phiên PostgreSQL mà Prisma kết nối. Hai lần chạy `20261212000000_projection_publication` trong Catalog và Policy dùng chung tên migration và được ghi trong hai database riêng.
+
+```powershell
+$services = 'identity','catalog','return','policy','order','cart','payment','review','ceramic-assistant','marketing'
+foreach ($name in $services) {
+    $service = "$name-service"
+    $database = $name.Replace('-', '_') + '_db'
+    docker compose @dc run --rm --no-deps -e "EXPECTED_DB=$database" $service node /app/docker/verify-fixture-db.cjs
+    if ($LASTEXITCODE) { throw "Sai database hoặc không kết nối được: $service" }
+    docker compose @dc run --rm --no-deps $service ./node_modules/.bin/prisma migrate deploy
+    if ($LASTEXITCODE) { throw "Migration thất bại: $service" }
+}
+
+docker compose @dc up -d --wait --no-build
+docker compose @dc ps
+docker compose @dc exec rabbitmq rabbitmq-diagnostics -q ping
+docker compose @dc exec frontend nginx -t
+# Kiểm tra trang chủ, truy cập trực tiếp route React và truy vấn Catalog qua Nginx.
+Invoke-WebRequest http://127.0.0.1:8080/
+Invoke-WebRequest http://127.0.0.1:8080/products
+Invoke-RestMethod http://127.0.0.1:8080/api/v1/categories
+```
+
+Các URL kiểm thử ở trên dùng `WEB_PORT=8080`. Dùng cổng đã cấu hình nếu đặt `WEB_PORT` khác. Nếu chỉ kiểm tra stack cơ sở, chạy `docker compose @dc down` khi xong. Nếu kiểm tra chatbot, giữ stack chạy và thực hiện mục tiếp theo.
+
+Khi chạy Compose chính, dùng bộ cấu hình triển khai do người quản lý dự án cấp. Đặt tệp cấu hình chung tại `docker/compose.env` và dùng `docker compose --env-file docker/compose.env -f compose.yaml <lệnh>`. Đặt các tệp runtime theo bảng **Tệp cấu hình Backend** bên dưới. Compose tự đọc chúng qua `env_file` từ `docker/env/`, hoặc từ thư mục do `CERAMIC_ENV_DIR` trong cấu hình chung chỉ định. Compose cấp các URL nội bộ giữa container. Trước khi áp migration riêng, xác minh database đích từ cấu hình runtime của service tương ứng.
+
+Web mặc định mở ở `127.0.0.1:8080`. Nginx phục vụ bản build và chuyển nguyên đường dẫn `/api/` tới Gateway. `VITE_API_URL` và `VITE_AI_URL` là cấu hình công khai lúc build. Các API và RabbitMQ có healthcheck nội bộ. Overlay `compose.python.yaml` publish riêng các cổng loopback Catalog `5002`, Order `5006`, Policy `5005` và AMQP `5672`. Ceramic Assistant mặc định gọi `host.docker.internal:8019` trên Docker Desktop. Trên Linux, đặt `CHATBOT_SERVICE_URL` trong tệp truyền cho `docker compose --env-file` hoặc môi trường shell thành địa chỉ bridge hoặc URL mạng riêng mà container có thể gọi.
+
+#### Nối chatbot Python trên Windows với stack thử
+
+Trước bước `docker compose @dc up -d --wait --no-build`, thêm overlay bằng `$dc += @('-f', 'compose.python.yaml')`. Nếu stack đã chạy, chạy lại lệnh `up` với overlay. Trong `docker/fixture.env`, đặt `CHATBOT_SERVICE_URL=http://host.docker.internal:18019` và điền `FIXTURE_CHATBOT_INTERNAL_SECRET` bằng một giá trị riêng từ 32 ký tự trở lên. Dùng cùng giá trị cho `CHATBOT_INTERNAL_SECRET` của Python và dùng `FIXTURE_INTERNAL_SERVICE_KEY` làm `INTERNAL_SERVICE_KEY` của Python.
+
+Clone thêm repository `ceramic_shop_chatbot` nhánh `main`. Nếu chưa có môi trường và cache model, dùng Python 3.14 x64 để chuẩn bị từ thư mục chatbot. Script `scripts/setup.ps1` bên chatbot kiểm tra cấu hình Aura, nên với fixture local cài trực tiếp như sau.
+
+```powershell
+py -3.14 -m venv .venv-embedding
+$python = '.\.venv-embedding\Scripts\python.exe'
+& $python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu
+& $python -m pip install -r requirements-embedding.txt
+@'
+from huggingface_hub import hf_hub_download
+from scripts.windows_setup import MODEL_FILES
+
+for name in MODEL_FILES:
+    hf_hub_download("Alibaba-NLP/gte-multilingual-base", name,
+                    revision="6dde5e2ebcac02a5459a3cf310346901fa1dc8ff", token=False)
+'@ | & $python -
+```
+
+Dùng một instance Neo4j thử trên loopback với Domain KG từ release đã ghim và vector index được khởi tạo. Xác minh đích DB, Neo4j và vhost RabbitMQ trước khi nạp dữ liệu hoặc chạy worker. Với graph trống, nạp tệp `data/releases/kg-v1-3316b40e76112304ccd0/domain_kg.cypher` của chatbot bằng Cypher Shell trên instance thử, theo `docs/domain-knowledge-graph.md`. Khi stack cơ sở đã chạy và các biến Python bên dưới đã được đặt, chạy `& $python -m pipelines.vector_index.run --output (Join-Path $env:TEMP 'ceramic-fixture-vector-index.json')` để tạo index trên graph thử và ghi báo cáo ngoài repo. Đợi lệnh chạy thành công trước khi bật worker.
+
+Trong **mỗi** cửa sổ PowerShell của chatbot, đặt các biến theo phiên như dưới đây. Nếu dùng tệp cấu hình chatbot thử do người quản lý dự án cấp, đặt tệp tại `ceramic_shop_chatbot/.env`. FastAPI và các consumer Python tự đọc tệp này khi khởi động. Các câu hỏi cần LLM dùng provider, model và credential trong cấu hình thử được cấp.
+
+```powershell
+$env:CHATBOT_HOST = '127.0.0.1'
+$env:CHATBOT_PORT = '18019'
+$env:CATALOG_SERVICE_URL = 'http://127.0.0.1:5002'
+$env:ORDER_SERVICE_URL = 'http://127.0.0.1:5006'
+$env:POLICY_SERVICE_URL = 'http://127.0.0.1:5005'
+$env:NEO4J_TARGET = 'local'
+$env:CDKG_NEO4J_URI = 'bolt://127.0.0.1:18687'
+$env:CDKG_NEO4J_DATABASE = 'neo4j'
+# Dùng cổng Bolt thật của Neo4j thử, đặt CDKG_NEO4J_USERNAME và CDKG_NEO4J_PASSWORD theo instance đó.
+# Chỉ đặt CDKG_NEO4J_NO_AUTH=true khi instance thử trên loopback đã tắt xác thực.
+# Đặt INTERNAL_SERVICE_KEY, CHATBOT_INTERNAL_SECRET và cấu hình Neo4j thử trong từng phiên.
+# Đặt PROJECTION_RABBITMQ_URL theo mẫu amqp://<user>:<password>@127.0.0.1:5672/<vhost> từ cấu hình fixture.
+$python = '.\.venv-embedding\Scripts\python.exe'
+& $python -m app.api
+# Chạy mỗi worker dưới đây ở một cửa sổ riêng với cùng cấu hình thử.
+& $python -m pipelines.projection_consumer product-kg
+& $python -m pipelines.projection_consumer policy-vector
+```
+
+Kiểm tra FastAPI từ container Ceramic Assistant qua endpoint `/internal/health` với header `X-Chatbot-Secret`. PostgreSQL fixture chỉ được migrate, nên lượt chat qua Gateway cần có tài khoản thử đã xác thực trước khi đăng nhập.
+
+Bật consumer Order và hai consumer Python trước khi bật publisher. Trong lệnh kiểm tra queue, thay `ceramic` bằng giá trị `RABBITMQ_VHOST` được cấp nếu khác. Các container JavaScript trong profile `messaging` dùng chung image với API tương ứng.
+
+| Thứ tự | Lệnh Compose |
+| --- | --- |
+| 1 | `docker compose @dc --profile messaging up -d --no-build order-inventory-consumer` |
+| 2 | `docker compose @dc exec rabbitmq rabbitmqctl -q list_queues -p ceramic name consumers`. Đợi mỗi queue chính có consumer gồm `ceramic.order.inventory-init.v1`, `ceramic.projection.product-kg.v1` và `ceramic.projection.policy-vector.v1`. |
+| 3 | `docker compose @dc --profile messaging up -d --no-build catalog-inventory-publisher catalog-projection-publisher policy-projection-publisher` |
+
+Dừng FastAPI và hai worker Python bằng Ctrl+C trong các cửa sổ tương ứng. Dùng `docker compose @dc --profile messaging down` để dừng stack thử và giữ image, cache và volume.
 
 ### Khởi tạo database theo service
 
@@ -67,7 +169,25 @@ Tạo một database PostgreSQL rỗng cho mỗi service. `infra/postgres/init-d
 | `marketing-service` | `marketing_db` | 5011 |
 | `ceramic-assistant-service` | `ceramic_assistant_db` | 5010 |
 
-Trong thư mục của từng service, sao chép `.env.example` thành `.env`. Điền `DATABASE_URL` của riêng service, các URL phụ thuộc và cùng một `INTERNAL_SERVICE_KEY` với Gateway. Sau đó chạy các lệnh sau.
+#### Tệp cấu hình Backend
+
+Nhận bộ tệp của môi trường cần chạy từ người quản lý dự án và đặt theo bảng. Đường dẫn tính từ gốc repo. Khi chạy Windows trực tiếp, `start-all.ps1` và các lệnh `npm` của Backend dùng cột Windows. Khi chạy từng API hoặc migration, mở terminal ở thư mục chứa tệp `.env` của API đó. Với Compose chính, dùng cột Compose hoặc đường dẫn tương ứng dưới `CERAMIC_ENV_DIR`.
+
+| Thành phần | Windows trực tiếp | Compose chính |
+| --- | --- | --- |
+| Gateway | `api-gateway/.env` | `docker/env/api-gateway.env` |
+| Identity | `services/identity-service/.env` | `docker/env/identity-service.env` |
+| Catalog | `services/catalog-service/.env` | `docker/env/catalog-service.env` |
+| Return | `services/return-service/.env` | `docker/env/return-service.env` |
+| Policy | `services/policy-service/.env` | `docker/env/policy-service.env` |
+| Order | `services/order-service/.env` | `docker/env/order-service.env` |
+| Cart | `services/cart-service/.env` | `docker/env/cart-service.env` |
+| Payment | `services/payment-service/.env` | `docker/env/payment-service.env` |
+| Review | `services/review-service/.env` | `docker/env/review-service.env` |
+| Ceramic Assistant | `services/ceramic-assistant-service/.env` | `docker/env/ceramic-assistant-service.env` |
+| Marketing | `services/marketing-service/.env` | `docker/env/marketing-service.env` |
+
+Mỗi API dùng `DATABASE_URL` của mình và cùng một `INTERNAL_SERVICE_KEY` với Gateway. Với database rỗng đã được xác minh, chạy trong thư mục service:
 
 ```bash
 npm ci
@@ -83,14 +203,13 @@ Policy có lệnh `npm run seed` tùy chọn cho môi trường cần chính sá
 
 Identity gửi email xác thực tài khoản, đặt lại mật khẩu và xác nhận đổi mật khẩu trực tiếp qua Resend. Cấu hình `RESEND_API_KEY`, `EMAIL_FROM` và `FRONTEND_URL` trong `services/identity-service/.env`.
 
-1. **API Gateway (`:5000`)**
+1. **API Gateway (`:5000`)**. Đặt tệp được cấp tại `api-gateway/.env` trước khi chạy.
    ```bash
    cd api-gateway
-   cp .env.example .env
    npm install
    npm run dev
    ```
-2. **Frontend (`:5173`)**
+2. **Frontend (`:5173`)**. Nếu được cấp cấu hình Vite riêng, đặt tại `frontend/.env.local` trước khi chạy `npm run dev`. Bản build Docker lấy các biến Vite công khai từ `--env-file` của Compose.
    ```bash
    cd frontend
    npm install
