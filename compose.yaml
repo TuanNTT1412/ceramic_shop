@@ -1,0 +1,234 @@
+x-api: &api
+  init: true
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+    interval: 10s
+    timeout: 4s
+    retries: 8
+    start_period: 10s
+
+x-rabbit-worker: &rabbit-worker
+  profiles: [messaging]
+  init: true
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_AI_URL: ${VITE_AI_URL:-}
+    ports:
+      - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+  api-gateway:
+    <<: *api
+    image: ceramic-shop/api-gateway:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: api-gateway
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/api-gateway.env
+    environment:
+      PORT: "5000"
+      TRUST_PROXY: "1"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      CATALOG_SERVICE_URL: "http://catalog-service:5002"
+      RETURN_SERVICE_URL: "http://return-service:5003"
+      POLICY_SERVICE_URL: "http://policy-service:5005"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+      CART_SERVICE_URL: "http://cart-service:5007"
+      PAYMENT_SERVICE_URL: "http://payment-service:5008"
+      REVIEW_SERVICE_URL: "http://review-service:5009"
+      CERAMIC_ASSISTANT_SERVICE_URL: "http://ceramic-assistant-service:5010"
+      MARKETING_SERVICE_URL: "http://marketing-service:5011"
+  identity-service:
+    <<: *api
+    image: ceramic-shop/identity-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/identity-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/identity-service.env
+    environment:
+      PORT: "5001"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+      REVIEW_SERVICE_URL: "http://review-service:5009"
+  catalog-service:
+    <<: *api
+    image: ceramic-shop/catalog-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/catalog-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/catalog-service.env
+    environment:
+      PORT: "5002"
+      BIND_HOST: "0.0.0.0"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+      REVIEW_SERVICE_URL: "http://review-service:5009"
+      CATALOG_REVIEW_SERVICE_URL: "http://review-service:5009"
+  return-service:
+    <<: *api
+    image: ceramic-shop/return-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/return-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/return-service.env
+    environment:
+      PORT: "5003"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+  policy-service:
+    <<: *api
+    image: ceramic-shop/policy-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/policy-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/policy-service.env
+    environment:
+      PORT: "5005"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+  order-service:
+    <<: *api
+    image: ceramic-shop/order-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/order-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/order-service.env
+    environment:
+      PORT: "5006"
+      BIND_HOST: "0.0.0.0"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      CATALOG_SERVICE_URL: "http://catalog-service:5002"
+      CART_SERVICE_URL: "http://cart-service:5007"
+      PAYMENT_SERVICE_URL: "http://payment-service:5008"
+      ORDER_REVIEW_SERVICE_URL: "http://review-service:5009"
+      ORDER_RETURNS_SERVICE_URL: "http://return-service:5003"
+  cart-service:
+    <<: *api
+    image: ceramic-shop/cart-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/cart-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/cart-service.env
+    environment:
+      PORT: "5007"
+      BIND_HOST: "0.0.0.0"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      CATALOG_SERVICE_URL: "http://catalog-service:5002"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+  payment-service:
+    <<: *api
+    image: ceramic-shop/payment-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/payment-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/payment-service.env
+    environment:
+      PORT: "5008"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+  review-service:
+    <<: *api
+    image: ceramic-shop/review-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/review-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/review-service.env
+    environment:
+      PORT: "5009"
+      BIND_HOST: "0.0.0.0"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      ORDER_SERVICE_URL: "http://order-service:5006"
+  ceramic-assistant-service:
+    <<: *api
+    image: ceramic-shop/ceramic-assistant-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/ceramic-assistant-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/ceramic-assistant-service.env
+    environment:
+      PORT: "5010"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      CHATBOT_SERVICE_URL: "${CHATBOT_SERVICE_URL:-http://host.docker.internal:8019}"
+  marketing-service:
+    <<: *api
+    image: ceramic-shop/marketing-service:${CERAMIC_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        APP_DIR: services/marketing-service
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/marketing-service.env
+    environment:
+      PORT: "5011"
+      IDENTITY_SERVICE_URL: "http://identity-service:5001"
+      CATALOG_SERVICE_URL: "http://catalog-service:5002"
+  catalog-projection-publisher:
+    <<: *rabbit-worker
+    image: ceramic-shop/catalog-service:${CERAMIC_IMAGE_TAG:-local}
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/catalog-service.env
+    command: ["npm", "run", "projection:publish"]
+  policy-projection-publisher:
+    <<: *rabbit-worker
+    image: ceramic-shop/policy-service:${CERAMIC_IMAGE_TAG:-local}
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/policy-service.env
+    command: ["npm", "run", "projection:publish"]
+  catalog-inventory-publisher:
+    <<: *rabbit-worker
+    image: ceramic-shop/catalog-service:${CERAMIC_IMAGE_TAG:-local}
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/catalog-service.env
+    command: ["npm", "run", "inventory:publish"]
+  order-inventory-consumer:
+    <<: *rabbit-worker
+    image: ceramic-shop/order-service:${CERAMIC_IMAGE_TAG:-local}
+    env_file: ${CERAMIC_ENV_DIR:-./docker/env}/order-service.env
+    command: ["npm", "run", "inventory:consume"]
+  rabbitmq:
+    image: rabbitmq:4.4.1
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-ceramic}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  rabbitmq-data:

@@ -1,0 +1,107 @@
+# Drop deployment env files when running against the isolated database.
+x-fixture-api: &fixture-api
+  env_file: !reset []
+
+x-fixture-env: &fixture-env
+  INTERNAL_SERVICE_KEY: ${FIXTURE_INTERNAL_SERVICE_KEY:?Set FIXTURE_INTERNAL_SERVICE_KEY}
+
+services:
+  frontend:
+    ports: !override ["127.0.0.1:${WEB_PORT:-8080}:80"]
+  api-gateway:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+  identity-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/identity_db?schema=public"
+      JWT_ACCESS_SECRET: ${FIXTURE_JWT_ACCESS_SECRET:?Set FIXTURE_JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${FIXTURE_JWT_REFRESH_SECRET:?Set FIXTURE_JWT_REFRESH_SECRET}
+      JWT_ACCESS_EXPIRES: 15m
+      JWT_REFRESH_EXPIRES: 7d
+      FRONTEND_URL: "http://localhost:${WEB_PORT:-8080}"
+  catalog-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/catalog_db?schema=public"
+  return-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/return_db?schema=public"
+  policy-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/policy_db?schema=public"
+  order-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/order_db?schema=public"
+      VNPAY_EXPIRY_WORKER_ENABLED: "false"
+  cart-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/cart_db?schema=public"
+  payment-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/payment_db?schema=public"
+  review-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/review_db?schema=public"
+  ceramic-assistant-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/ceramic_assistant_db?schema=public"
+      CHATBOT_INTERNAL_SECRET: "${FIXTURE_CHATBOT_INTERNAL_SECRET:-}"
+  marketing-service:
+    <<: *fixture-api
+    environment:
+      <<: *fixture-env
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/marketing_db?schema=public"
+      FRONTEND_URL: "http://localhost:${WEB_PORT:-8080}"
+  catalog-projection-publisher:
+    <<: *fixture-api
+    environment:
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/catalog_db?schema=public"
+      PROJECTION_RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST:-ceramic}"
+  policy-projection-publisher:
+    <<: *fixture-api
+    environment:
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/policy_db?schema=public"
+      PROJECTION_RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST:-ceramic}"
+  catalog-inventory-publisher:
+    <<: *fixture-api
+    environment:
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/catalog_db?schema=public"
+      INVENTORY_RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST:-ceramic}"
+  order-inventory-consumer:
+    <<: *fixture-api
+    environment:
+      DATABASE_URL: "postgresql://fixture:${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}@postgres-fixture:5432/order_db?schema=public"
+      INVENTORY_RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST:-ceramic}"
+  postgres-fixture:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: ${FIXTURE_POSTGRES_PASSWORD:?Set FIXTURE_POSTGRES_PASSWORD}
+    volumes:
+      - postgres-fixture-data:/var/lib/postgresql/data
+      - ./infra/postgres/init-dbs.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fixture", "-d", "postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  postgres-fixture-data:
