@@ -228,35 +228,93 @@ const getProducts = async (query) => {
         where.categoryId = categoryId.trim()
     }
 
+    const sort = query.sort === 'sold_desc' ? 'sold_desc' : 'newest'
+    const orderUrl = process.env.ORDER_SERVICE_URL || 'http://127.0.0.1:5006'
+    const productIncludeForList = {
+        category: {
+            select: { id: true, name: true }
+        },
+        variants: {
+            include: {
+                images: {
+                    where: { isPrimary: true },
+                    take: 1
+                }
+            }
+        }
+    }
+
+    if (sort === 'sold_desc') {
+        const candidates = await prisma.product.findMany({
+            where,
+            select: { id: true, createdAt: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
+        })
+        const total = candidates.length
+        const soldRes = total > 0
+            ? await serviceRequest(orderUrl, '/internal/products/sold-batch', {
+                method: 'POST',
+                body: { productIds: candidates.map((c) => c.id) }
+            }).catch(() => null)
+            : null
+        const soldMap = soldRes?.soldByProductId || {}
+        const sortedIds = [...candidates]
+            .sort((a, b) => (soldMap[b.id] || 0) - (soldMap[a.id] || 0))
+            .slice(skip, skip + limit)
+            .map((c) => c.id)
+
+        const rawPage = sortedIds.length > 0
+            ? await prisma.product.findMany({
+                where: { id: { in: sortedIds } },
+                include: productIncludeForList
+            })
+            : []
+        const byId = new Map(rawPage.map((p) => [p.id, p]))
+        const orderedProducts = sortedIds.map((id) => byId.get(id)).filter(Boolean)
+        const stockedProducts = await withStock(orderedProducts)
+
+        return {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+            products: stockedProducts
+                .map(withModelAvailability)
+                .map((p) => ({ ...p, soldCount: soldMap[p.id] ?? 0 }))
+        }
+    }
+
     const [total, products] = await Promise.all([
         prisma.product.count({ where }),
         prisma.product.findMany({
             where,
             skip,
             take: limit,
-            include: {
-                category: {
-                    select: { id: true, name: true }
-                },
-                variants: {
-                    include: {
-                        images: {
-                            where: { isPrimary: true },
-                            take: 1
-                        }
-                    }
-                }
-            },
+            include: productIncludeForList,
             orderBy: { createdAt: 'desc' }
         })
     ])
+
+    const productIds = products.map((p) => p.id)
+    const [stockedProducts, soldRes] = await Promise.all([
+        withStock(products),
+        productIds.length > 0
+            ? serviceRequest(orderUrl, '/internal/products/sold-batch', {
+                method: 'POST',
+                body: { productIds }
+            }).catch(() => null)
+            : null
+    ])
+    const soldMap = soldRes?.soldByProductId || {}
 
     return {
         page,
         limit,
         total,
         totalPages: Math.ceil(total / limit),
-        products: (await withStock(products)).map(withModelAvailability)
+        products: stockedProducts
+            .map(withModelAvailability)
+            .map((p) => ({ ...p, soldCount: soldMap[p.id] ?? 0 }))
     }
 }
 

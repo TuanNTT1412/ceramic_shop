@@ -372,6 +372,17 @@ async function getSoldQuantity(productId) {
   return result._sum.quantity || 0;
 }
 
+async function getSoldQuantities(productIds = []) {
+  const ids = [...new Set((productIds || []).filter((id) => typeof id === "string" && id.trim()))].slice(0, 500);
+  if (ids.length === 0) return {};
+  const rows = await prisma.orderDetail.groupBy({
+    by: ["productId"],
+    where: { productId: { in: ids }, order: { orderStatus: "COMPLETED" } },
+    _sum: { quantity: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.productId, r._sum.quantity || 0]));
+}
+
 const getMyOrders = async (userId, query = {}) => {
   const { search, orderStatus, paymentStatus } = query;
 
@@ -548,5 +559,6 @@ module.exports = {
   cancelMyOrder,
   applyPaymentResult,
   getSoldQuantity,
+  getSoldQuantities,
   processCartFinalizations,
 };
