@@ -92,6 +92,10 @@ before(async () => {
         res.writeHead(504, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ detail: 'timeout' }));
       }
+      if (pythonMode === 'runtime-error') {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ detail: 'chatbot_runtime_error' }));
+      }
       let raw = '';
       req.on('data', (chunk) => { raw += chunk; });
       req.on('end', () => {
@@ -341,6 +345,27 @@ describe('Ceramic Assistant Service smoke tests', () => {
       const body6 = await res6.json();
       assert.equal(res6.status, 504);
       assert.equal(body6.code, 'CHATBOT_TIMEOUT');
+
+      const retry = () => fetch(`${baseUrl}/api/v1/chat/conversations/${convId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer user-1-token' },
+        body: JSON.stringify({ question: 'Câu hỏi mới', requestId: reqId2 }),
+      });
+      pythonMode = 'runtime-error';
+      const failed = await retry();
+      assert.equal(failed.status, 502);
+      assert.equal((await failed.json()).code, 'CHATBOT_UNAVAILABLE');
+      assert.equal(activeTurnToken, null);
+      const savedUserMessage = messages.find((message) => message.requestId === reqId2);
+
+      pythonMode = 'ok';
+      const recovered = await retry();
+      assert.equal(recovered.status, 201);
+      const { data } = await recovered.json();
+      assert.equal(data.userMessage.id, savedUserMessage.id);
+      assert.equal(data.assistantMessage.requestId, reqId2);
+      assert.deepEqual(messages.filter((message) => message.requestId === reqId2).map((message) => message.role),
+        ['USER', 'ASSISTANT']);
     } finally {
       prisma.chatConversation.findFirst = origFindFirst;
       prisma.chatConversation.updateMany = origUpdateMany;

@@ -9,7 +9,6 @@ export const categoryApi = {
     return response;
   }),
   getCachedCategories: (params) => categoriesCache.peek(params),
-  getCategoryDetail: (id) => client.get(`/categories/${id}`),
 
   // Admin / Staff
   adminCreateCategory: (data) => afterCatalogChange(client.post('/categories', data), true),

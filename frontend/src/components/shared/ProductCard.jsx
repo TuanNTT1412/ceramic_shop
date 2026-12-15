@@ -51,11 +51,7 @@ export const ProductCard = React.memo(function ProductCard({
   const handleAddToCartClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (onQuickAdd) {
-      onQuickAdd(product);
-    } else {
-      toast.success(`Đã thêm "${name}" vào giỏ hàng!`);
-    }
+    onQuickAdd?.(product);
   };
 
   const detailUrl = `${ROUTES.PRODUCTS}/${id}`;
@@ -121,16 +117,18 @@ export const ProductCard = React.memo(function ProductCard({
             {displayPrice}
           </span>
 
-          <button
-            onClick={handleAddToCartClick}
-            className="w-9 h-9 rounded-lg bg-surface-container dark:bg-[var(--dark-bg-card-elevated)] hover:bg-primary dark:hover:bg-[var(--dark-primary-hover)] hover:text-on-primary dark:hover:text-[var(--dark-on-primary)] text-on-surface dark:text-[#FAF3EA] flex items-center justify-center transition-all duration-200 shadow-xs active:scale-95 cursor-pointer"
-            title="Thêm vào giỏ hàng"
-            aria-label="Thêm vào giỏ hàng"
-          >
-            <span className="material-symbols-outlined text-[18px]">
-              add_shopping_cart
-            </span>
-          </button>
+          {onQuickAdd && (
+            <button
+              onClick={handleAddToCartClick}
+              className="w-9 h-9 rounded-lg bg-surface-container dark:bg-[var(--dark-bg-card-elevated)] hover:bg-primary dark:hover:bg-[var(--dark-primary-hover)] hover:text-on-primary dark:hover:text-[var(--dark-on-primary)] text-on-surface dark:text-[#FAF3EA] flex items-center justify-center transition-all duration-200 shadow-xs active:scale-95 cursor-pointer"
+              title="Thêm vào giỏ hàng"
+              aria-label="Thêm vào giỏ hàng"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                add_shopping_cart
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

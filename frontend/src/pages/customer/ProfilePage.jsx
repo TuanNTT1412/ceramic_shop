@@ -202,53 +202,19 @@ export const ProfilePage = () => {
     };
 
     try {
-      if (editingAddress) {
-        // CẬP NHẬT ĐỊA CHỈ
-        if (isAuthenticated) {
-          const res = await userApi.updateAddress(editingAddress.id, payload);
-          setAddresses((prev) =>
-            prev.map((a) => {
-              if (a.id === editingAddress.id) {
-                return res?.data || { ...a, ...payload };
-              }
-              if (modalIsDefault) return { ...a, isDefault: false };
-              return a;
-            })
-          );
-        } else {
-          setAddresses((prev) =>
-            prev.map((a) => {
-              if (a.id === editingAddress.id) {
-                return { ...a, ...payload };
-              }
-              if (modalIsDefault) return { ...a, isDefault: false };
-              return a;
-            })
-          );
-        }
-        toast.success('Đã cập nhật địa chỉ thành công!');
-      } else {
-        // THÊM ĐỊA CHỈ MỚI
-        if (isAuthenticated) {
-          const res = await userApi.createAddress(payload);
-          const newAddr = res?.data || { id: 'addr-' + Date.now(), ...payload };
-          setAddresses((prev) => {
-            if (modalIsDefault) {
-              return [newAddr, ...prev.map((a) => ({ ...a, isDefault: false }))];
-            }
-            return [...prev, newAddr];
-          });
-        } else {
-          const newAddr = { id: 'addr-' + Date.now(), ...payload };
-          setAddresses((prev) => {
-            if (modalIsDefault) {
-              return [newAddr, ...prev.map((a) => ({ ...a, isDefault: false }))];
-            }
-            return [...prev, newAddr];
-          });
-        }
-        toast.success('Đã thêm địa chỉ nhận gốm mới thành công!');
+      const result = editingAddress
+        ? await userApi.updateAddress(editingAddress.id, payload)
+        : await userApi.createAddress(payload);
+      const address = result?.data;
+      if (!result?.success || !address?.id || (editingAddress && address.id !== editingAddress.id)) {
+        throw new Error('Invalid address response');
       }
+      setAddresses((previous) => {
+        const otherAddresses = previous.map((item) => address.isDefault ? { ...item, isDefault: false } : item);
+        if (editingAddress) return otherAddresses.map((item) => item.id === address.id ? address : item);
+        return address.isDefault ? [address, ...otherAddresses] : [...otherAddresses, address];
+      });
+      toast.success(editingAddress ? 'Đã cập nhật địa chỉ thành công!' : 'Đã thêm địa chỉ nhận gốm mới thành công!');
       handleCloseAddressModal();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Không thể lưu địa chỉ, vui lòng kiểm tra lại');
@@ -260,9 +226,8 @@ export const ProfilePage = () => {
   // Đặt làm địa chỉ mặc định
   const handleSetDefaultAddress = async (addrId) => {
     try {
-      if (isAuthenticated) {
-        await userApi.setDefaultAddress(addrId);
-      }
+      const result = await userApi.setDefaultAddress(addrId);
+      if (!result?.success) throw new Error('Invalid default address response');
       setAddresses((prev) =>
         prev.map((a) => ({
           ...a,
@@ -287,16 +252,14 @@ export const ProfilePage = () => {
   const handleConfirmDeleteAddress = async () => {
     if (!addressToDelete) return;
     const addr = addressToDelete;
-    setAddressToDelete(null);
-
     try {
-      if (isAuthenticated) {
-        await userApi.deleteAddress(addr.id);
-      }
+      const result = await userApi.deleteAddress(addr.id);
+      if (!result?.success) throw new Error('Invalid delete address response');
       setAddresses((prev) => prev.filter((a) => a.id !== addr.id));
+      setAddressToDelete(null);
       toast.success('Đã xóa địa chỉ thành công.');
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Không thể xóa địa chỉ');
+    } catch (error) {
+      toast.error(error?.response?.data?.message || 'Không thể xóa địa chỉ');
     }
   };
 

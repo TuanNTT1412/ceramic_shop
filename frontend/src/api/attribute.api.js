@@ -9,12 +9,6 @@ export const attributeApi = {
   getTypes: (params) => client.get('/attributes/types', { params }),
 
   /**
-   * Lấy danh sách giá trị thuộc tính theo bộ lọc
-   * @param {{ scope?: 'PRODUCT' | 'VARIANT', typeCode?: string, includeInactive?: boolean }} params
-   */
-  getValues: (params) => client.get('/attributes/values', { params }),
-
-  /**
    * Thêm giá trị thuộc tính mới (Chỉ ADMIN)
    * @param {{ typeCode: string, code: string, displayName: string, aliases?: string[] }} data
    */

@@ -283,13 +283,12 @@ export const CheckoutPage = () => {
         isDefault: savedAddresses.length === 0,
       });
       const created = res?.data;
-      if (created) {
-        setSavedAddresses((prev) => [created, ...prev]);
-        setSelectedAddressId(created.id);
-        setDeliveryAddress(created.addressDetail);
-        setReceiverName(created.receiverName);
-        setReceiverPhone(formatPhoneNumber(created.receiverPhone));
-      }
+      if (!res?.success || !created?.id) throw new Error('Invalid address response');
+      setSavedAddresses((prev) => [created, ...prev]);
+      setSelectedAddressId(created.id);
+      setDeliveryAddress(created.addressDetail);
+      setReceiverName(created.receiverName);
+      setReceiverPhone(formatPhoneNumber(created.receiverPhone));
       setIsAddingAddressInModal(false);
       setIsAddressModalOpen(false);
       toast.success("Đã thêm và chọn địa chỉ nhận hàng mới!");
@@ -373,22 +372,13 @@ export const CheckoutPage = () => {
       }
 
       const res = await orderApi.createOrder(orderPayload, getCheckoutRequestId(orderedIds));
+      const orderData = res?.data?.order;
+      if (!res?.success || !orderData?.id || typeof orderData.orderCode !== 'string' || !orderData.orderCode.trim()
+          || !Number.isFinite(orderData.totalAmount)) {
+        toast.error('Chưa xác nhận được kết quả đặt hàng. Vui lòng thử lại cùng yêu cầu.');
+        return;
+      }
       clearCheckoutRequestId(orderedIds);
-      const createdRaw = res?.data?.order || res?.data || res;
-      const orderData = {
-        ...createdRaw,
-        orderCode:
-          createdRaw?.orderCode || `ORD-${Date.now().toString().slice(-6)}`,
-        receiverName: createdRaw?.receiverName || receiverName.trim(),
-        receiverPhone: createdRaw?.receiverPhone || cleanPhone,
-        deliveryType: createdRaw?.deliveryType || deliveryType,
-        paymentMethod: createdRaw?.paymentMethod || paymentMethod,
-        paymentStatus: createdRaw?.paymentStatus || "UNPAID",
-        deliveryAddress:
-          createdRaw?.deliveryAddress ||
-          (deliveryType === "SHIPPING" ? deliveryAddress.trim() : null),
-        totalAmount: createdRaw?.totalAmount ?? totalAmount,
-      };
       setCreatedOrder(orderData);
       try {
         const orderedSet = new Set(orderedIds);
@@ -439,7 +429,7 @@ export const CheckoutPage = () => {
       window.scrollTo({ top: 0, behavior: "smooth" });
       toast.success("Đặt tác phẩm gốm sứ nghệ thuật thành công!");
     } catch (err) {
-      if ([400, 404, 409, 422].includes(err?.response?.status)) clearCheckoutRequestId(orderedIds);
+      if ([400, 404, 422].includes(err?.response?.status)) clearCheckoutRequestId(orderedIds);
       toast.error(
         err?.response?.data?.message ||
           "Có lỗi xảy ra khi tạo đơn hàng, vui lòng thử lại.",
