@@ -241,27 +241,44 @@ async function initiateReturn(customerId, data) {
  * 3. Tiep nhan ket qua Module 4 AI + Phan hoi so bo cua khach
  */
 async function submitAiInspection(customerId, returnRequestId, aiData) {
-  const returnRequest = await prisma.returnRequest.findFirst({
-    where: { id: returnRequestId, ...(customerId ? { customerId } : {}) },
-    include: { aiInspection: true },
-  });
-
-  if (!returnRequest) {
-    throw httpError(404, 'Không tìm thấy yêu cầu trả hàng của bạn');
-  }
-  if (returnRequest.status !== ReturnStatus.DRAFT_INSPECTING) {
-    throw httpError(400, `Hồ sơ này đang ở trạng thái '${returnRequest.status}', không thể nộp giám định AI nữa`);
-  }
-  if (returnRequest.aiInspection) {
-    throw httpError(400, 'Yêu cầu trả hàng này đã được thực hiện giám định AI');
-  }
-
-  const itemTotal = returnRequest.subTotal || returnRequest.unitPrice * returnRequest.quantity;
-  const estimatedRefundAmount = aiData.aiDetectedDamage
-    ? Math.round(itemTotal * (aiData.aiDamageScore || 0))
-    : 0;
-
   const result = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${returnRequestId}))`;
+
+    const returnRequest = await tx.returnRequest.findFirst({
+      where: { id: returnRequestId, ...(customerId ? { customerId } : {}) },
+      include: { aiInspection: true, refund: true },
+    });
+
+    if (!returnRequest) {
+      throw httpError(404, 'Không tìm thấy yêu cầu trả hàng của bạn');
+    }
+
+    // Idempotent: nếu AI Webhook hoặc Frontend đã đồng bộ kết quả trước đó thì trả về bản ghi hiện có
+    if (
+      returnRequest.aiInspection &&
+      (returnRequest.status === ReturnStatus.TICKET_SUBMITTED ||
+        (aiData.captureSessionId &&
+          returnRequest.aiInspection.captureSessionId === aiData.captureSessionId))
+    ) {
+      return {
+        updatedReturnRequest: formatReturnResponse(returnRequest),
+        message: 'Kết quả giám định AI đã được đồng bộ trước đó.',
+        alreadySynced: true,
+      };
+    }
+
+    if (returnRequest.status !== ReturnStatus.DRAFT_INSPECTING) {
+      throw httpError(400, `Hồ sơ này đang ở trạng thái '${returnRequest.status}', không thể nộp giám định AI nữa`);
+    }
+    if (returnRequest.aiInspection) {
+      throw httpError(400, 'Yêu cầu trả hàng này đã được thực hiện giám định AI');
+    }
+
+    const itemTotal = returnRequest.subTotal || returnRequest.unitPrice * returnRequest.quantity;
+    const estimatedRefundAmount = aiData.aiDetectedDamage
+      ? Math.round(itemTotal * (aiData.aiDamageScore || 0))
+      : 0;
+
     await tx.aiInspection.create({
       data: {
         returnRequestId: returnRequest.id,
@@ -329,12 +346,12 @@ async function getMyReturnDetail(customerId, id) {
  * 5. Staff / Admin xem danh sach & chi tiet phieu tra hang
  */
 async function getAllReturns(query = {}) {
-  const { status, search } = query;
+  const { status, search, includeDrafts } = query;
   const where = {};
 
   if (status) {
     where.status = status;
-  } else {
+  } else if (!(includeDrafts === true || includeDrafts === 'true')) {
     where.status = { not: ReturnStatus.DRAFT_INSPECTING };
   }
 

@@ -26,6 +26,17 @@ export const returnApi = {
   ),
 
   /**
+   * Đồng bộ / nộp kết quả giám định AI vào return-service (idempotent với webhook AI)
+   * @param {string} id - returnRequestId
+   * @param {object} data
+   */
+  submitAiInspection: (id, data) => afterInvalidation(
+    client.post(`/returns/${id}/ai-inspection`, data),
+    adminReturnsCache,
+    adminDashboardCache
+  ),
+
+  /**
    * Danh sách phiếu trả hàng của tôi
    */
   getMyReturns: () => client.get('/returns/my-requests'),
