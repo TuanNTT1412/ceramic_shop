@@ -27,6 +27,7 @@ function formatCollectionPage(res) {
       image: productImage(imgFromDb),
       canPurchase: Boolean(primaryVariant.id) && hasVariantPrice(primaryVariant.price) && Number.isInteger(primaryVariant.stockQuantity) && primaryVariant.stockQuantity > 0,
       has3D: Boolean(p.has3D ?? p.glbUrl),
+      soldCount: p.soldCount || 0,
       variantId: primaryVariant.id,
     };
   });
@@ -41,12 +42,13 @@ export const CollectionPage = () => {
   const [searchKeywords, setSearchKeywords] = useState('');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [sortBy, setSortBy] = useState('newest');
   const [currentPage, setCurrentPage] = useState(1);
   const resultsRef = useRef(null);
   const scrollToPage = useRef(null);
   const categoryId = selectedCategory?.id;
-  const hasFilters = Boolean(searchKeywords.trim() || categoryId);
-  const filterKey = JSON.stringify([search, categoryId]);
+  const hasFilters = Boolean(searchKeywords.trim() || categoryId || sortBy !== 'newest');
+  const filterKey = JSON.stringify([search, categoryId, sortBy]);
 
   const addToCart = useAddToCart();
   const toast = useToast();
@@ -55,7 +57,8 @@ export const CollectionPage = () => {
     limit: 9,
     search: search || undefined,
     categoryId,
-  }), [currentPage, search, categoryId]);
+    sort: sortBy === 'sold_desc' ? 'sold_desc' : undefined,
+  }), [currentPage, search, categoryId, sortBy]);
   const queryKey = JSON.stringify(params);
   const requestedResponse = catalogResult?.key === queryKey ? catalogResult.data : productApi.getCachedProducts(params);
   const previousPage = catalogResult?.filterKey === filterKey ? catalogResult : null;
@@ -143,6 +146,7 @@ export const CollectionPage = () => {
   const handleResetFilters = () => {
     setSearchKeywords('');
     setSearch('');
+    setSortBy('newest');
     selectCategory(null);
     toast.info('Đã thiết lập lại toàn bộ bộ lọc.');
   };
@@ -329,15 +333,36 @@ export const CollectionPage = () => {
 
               </div>
 
-              {hasFilters && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="text-xs text-[#a69280] dark:text-[#C6B5A7] hover:text-[#c2652a] dark:hover:text-[#E9AD75] transition-colors underline cursor-pointer"
-                >
-                  Xóa tất cả
-                </button>
-              )}
+              <div className="flex items-center gap-3 ml-auto">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-[#8a7260] dark:text-[#C6B5A7] font-medium whitespace-nowrap">
+                    Sắp xếp:
+                  </span>
+                  <select
+                    aria-label="Sắp xếp tác phẩm"
+                    value={sortBy}
+                    onChange={(e) => {
+                      scrollToPage.current = null;
+                      setSortBy(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="text-xs bg-[#fbf7f2] dark:bg-[var(--dark-bg-card-elevated)] text-[#26201b] dark:text-[#FAF3EA] border border-[#e5d6c8] dark:border-[var(--dark-border)] rounded-lg px-2.5 py-1.5 outline-none focus:border-[#c2652a] cursor-pointer"
+                  >
+                    <option value="newest">Mới nhất</option>
+                    <option value="sold_desc">Bán chạy nhất</option>
+                  </select>
+                </div>
+
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="text-xs text-[#a69280] dark:text-[#C6B5A7] hover:text-[#c2652a] dark:hover:text-[#E9AD75] transition-colors underline cursor-pointer whitespace-nowrap"
+                  >
+                    Xóa tất cả
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* LƯỚI SẢN PHẨM (3 Cột) */}
@@ -432,13 +457,20 @@ export const CollectionPage = () => {
 
                         {/* Phần Chân Card: Giá & Thao tác */}
                         <div className="pt-3 border-t border-[#f2e7db] dark:border-[var(--dark-border)] flex items-center justify-between">
-                          <div>
+                          <div className="min-w-0">
                             <span className="block text-[9px] uppercase tracking-wider text-[#9c8472] dark:text-[#C6B5A7]">
                               Giá Niêm Yết Xưởng
                             </span>
-                            <span className="text-sm font-bold text-[#26201b] dark:text-[#E9AD75] font-serif">
-                              {item.price}
-                            </span>
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <span className="text-sm font-bold text-[#26201b] dark:text-[#E9AD75] font-serif">
+                                {item.price}
+                              </span>
+                              {item.soldCount > 0 && (
+                                <span className="text-[11px] text-[#84796e] dark:text-[#C6B5A7] whitespace-nowrap">
+                                  • Đã bán {item.soldCount}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-1.5">

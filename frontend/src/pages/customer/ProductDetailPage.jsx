@@ -140,7 +140,6 @@ const ProductDetailContent = ({ id, variantId }) => {
   const [is3DModalOpen, setIs3DModalOpen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const externalArUrl = getExternalArUrl(product);
-  const arPath = `/ar/${encodeURIComponent(product?.id || id)}`;
 
   useEffect(() => {
     const checkMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -878,14 +877,17 @@ const ProductDetailContent = ({ id, variantId }) => {
                 Đặt thử mô hình lên bàn hoặc sàn nhà qua camera.
               </p>
 
-              {/* LOGIC PHÂN BIỆT THIẾT BỊ: */}
-              {isMobileDevice ? (
+              {/* LOGIC PHÂN BIỆT THIẾT BỊ (CHỈ DÙNG WEBAR): */}
+              {!externalArUrl ? (
+                <div className="p-4 rounded-xl bg-white/80 dark:bg-[var(--dark-bg-card)] border border-[#e6e0d6] dark:border-[var(--dark-border)] text-xs text-center text-[#78706a] dark:text-[#FAF3EA]">
+                  Dịch vụ WebAR hiện chưa được cấu hình.
+                </div>
+              ) : isMobileDevice ? (
                 <button
                   type="button"
                  onClick={() => {
                     setIs3DModalOpen(false);
-                    if (externalArUrl) window.location.assign(externalArUrl);
-                    else navigate(arPath);
+                    window.location.assign(externalArUrl);
                   }}
                   className="w-full py-3.5 px-4 rounded-xl bg-[#c2652a] hover:bg-[#aa541e] text-white text-xs font-semibold tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                 >
@@ -896,7 +898,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                 <div className="flex flex-col items-center p-4 bg-white dark:bg-[var(--dark-bg-card)] rounded-xl border border-[#e6e0d6] dark:border-[var(--dark-border)] shadow-2xs">
                   <img
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                      externalArUrl || new URL(arPath, window.location.origin).href
+                      externalArUrl
                     )}`}
                     alt="Mã QR xem AR"
                     className="w-36 h-36 bg-white p-1 object-contain mb-3 rounded-none"

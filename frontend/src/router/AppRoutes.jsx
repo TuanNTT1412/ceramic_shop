@@ -12,9 +12,6 @@ import { AccountActionPage } from '../pages/auth/AccountActionPage';
 const ProductDetailPage = React.lazy(() =>
   import('../pages/customer/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
-const ArViewerPage = React.lazy(() =>
-  import('../pages/customer/ArViewerPage').then((m) => ({ default: m.ArViewerPage }))
-);
 const CheckoutPage = React.lazy(() =>
   import('../pages/customer/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
 );
@@ -139,9 +136,6 @@ export const AppRoutes = () => {
           </CustomerLayout>
         }
       />
-
-      {/* Trình xem AR nội bộ tối ưu trên thiết bị di động */}
-      <Route path={ROUTES.PRODUCT_AR} element={<ArViewerPage />} />
 
       {/* Giỏ hàng tác phẩm */}
       <Route

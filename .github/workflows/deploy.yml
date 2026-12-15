@@ -1,0 +1,22 @@
+name: Auto Deploy Ceramic Shop
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: deploy-ceramic-shop
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Pull latest code and rebuild Docker
+        run: |
+          cd /home/h11ng/ceramic_shop
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          docker compose --env-file docker/compose.env -f compose.yaml -f compose.python.yaml -f compose.restart.yaml up -d --build
