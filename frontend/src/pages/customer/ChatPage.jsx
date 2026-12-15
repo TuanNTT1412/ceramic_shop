@@ -130,7 +130,7 @@ function ChatSession({ user, logout }) {
   // Active conversation & messages
   const [messagesByConv, setMessagesByConv] = useState({});
   const [nextBeforeByConv, setNextBeforeByConv] = useState({});
-  const [loadingMessagesConvId, setLoadingMessagesConvId] = useState(null);
+  const [loadingMessagesByConv, setLoadingMessagesByConv] = useState(() => new Set());
   const [loadingOlderConvId, setLoadingOlderConvId] = useState(null);
   const [messagesErrorByConv, setMessagesErrorByConv] = useState({});
 
@@ -150,6 +150,7 @@ function ChatSession({ user, logout }) {
   const activeRouteConvRef = useRef(routeConversationId || null);
   const activeRouteKeyRef = useRef(routeKey);
   const session = useRef(null);
+  const historyLoads = useRef(new Map());
   const sending = useRef(new Set());
   const deleted = useRef(new Set());
 
@@ -252,15 +253,36 @@ function ChatSession({ user, logout }) {
   const loadConversationAndMessages = useCallback(
     async (convId) => {
       if (!convId) return;
-      const signal = session.current.signal;
-      setLoadingMessagesConvId(convId);
+      const sessionSignal = session.current.signal;
+      const controller = new AbortController();
+      const loads = historyLoads.current;
+      loads.get(convId)?.abort();
+      loads.set(convId, controller);
+      const signal = AbortSignal.any([sessionSignal, controller.signal]);
+      const isCurrent = () => !sessionSignal.aborted && loads.get(convId) === controller;
+      const finish = () => {
+        if (!isCurrent()) return;
+        loads.delete(convId);
+        setLoadingMessagesByConv(new Set(loads.keys()));
+      };
+      setLoadingMessagesByConv(new Set(loads.keys()));
       setMessagesErrorByConv((prev) => ({ ...prev, [convId]: null }));
+      // The total deadline also covers time spent waiting for a shared auth refresh.
+      const timeout = setTimeout(() => {
+        if (isCurrent() && !deleted.current.has(convId)) {
+          setMessagesErrorByConv((prev) => ({
+            ...prev, [convId]: 'Tải lịch sử cuộc trò chuyện quá lâu. Bạn có thể thử lại.',
+          }));
+        }
+        finish();
+        controller.abort();
+      }, 15000);
       try {
         const [conv, msgPage] = await Promise.all([
           chatApi.getConversation(convId, { signal }),
           chatApi.getMessages(convId, { limit: 30 }, { signal }),
         ]);
-        if (signal.aborted || deleted.current.has(convId)) return;
+        if (!isCurrent() || deleted.current.has(convId)) return;
 
         setConversations((prev) => {
           const exists = prev.some((c) => c.id === conv.id);
@@ -280,7 +302,7 @@ function ChatSession({ user, logout }) {
           return next;
         });
       } catch (err) {
-        if (signal.aborted || deleted.current.has(convId)) return;
+        if (!isCurrent() || deleted.current.has(convId)) return;
         if (err?.response?.status === 404) {
           if (activeRouteConvRef.current === convId) {
             toast.warning('Cuộc trò chuyện không tồn tại hoặc bạn không có quyền truy cập.');
@@ -293,7 +315,8 @@ function ChatSession({ user, logout }) {
           [convId]: getErrorMessage(err, 'Không thể tải nội dung cuộc trò chuyện.'),
         }));
       } finally {
-        if (!signal.aborted) setLoadingMessagesConvId((current) => (current === convId ? null : current));
+        clearTimeout(timeout);
+        finish();
       }
     },
     [navigate, toast]
@@ -330,8 +353,8 @@ function ChatSession({ user, logout }) {
     : newChatModel || defaultModelId;
   const modelIsEnabled = (id) => models.some((model) => model.id === id && model.enabled);
   const selectedModel = modelIsEnabled(preferredModel) ? preferredModel : (routeConversationId ? '' : defaultModelId);
-  const chatInputDisabled = !selectedModel || Boolean(routeConversationId &&
-    (!activeConversation || messagesErrorByConv[routeConversationId]));
+  const chatInputDisabled = !selectedModel || Boolean(routeConversationId && !activeConversation);
+  const isLoadingHistory = loadingMessagesByConv.has(routeConversationId);
 
   // Smart auto-scroll
   const scrollToBottom = useCallback(() => {
@@ -607,7 +630,7 @@ function ChatSession({ user, logout }) {
 
   const showWelcomeScreen =
     !routeConversationId ||
-    (!loadingMessagesConvId &&
+    (!isLoadingHistory &&
       activeMessages.length === 0 &&
       !pendingUserMsg &&
       !currentFailedTurn &&
@@ -670,7 +693,7 @@ function ChatSession({ user, logout }) {
               </div>
             )}
 
-            {routeConversationId && loadingMessagesConvId === routeConversationId && (
+            {isLoadingHistory && (
               <div role="status" className="py-12 text-center text-sm text-on-surface-variant">
                 Đang tải lịch sử cuộc trò chuyện...
               </div>
