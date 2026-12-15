@@ -16,11 +16,11 @@ export const AdminReturnsPage = () => {
   const toast = useToast();
 
   const [returnsList, setReturnsList] = useState(() => {
-    const cached = returnApi.getCachedAdminReturns();
+    const cached = returnApi.getCachedAdminReturns({ includeDrafts: true });
     const data = cached?.data?.data || cached?.data;
     return Array.isArray(data) ? data : [];
   });
-  const [isLoading, setIsLoading] = useState(() => !returnApi.getCachedAdminReturns());
+  const [isLoading, setIsLoading] = useState(() => !returnApi.getCachedAdminReturns({ includeDrafts: true }));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, TICKET_SUBMITTED, APPROVED, REJECTED, DRAFT_INSPECTING
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,11 +35,11 @@ export const AdminReturnsPage = () => {
   const [aiImageMode, setAiImageMode] = useState('raw'); // 'raw' | 'overlay'
   const [previewImage, setPreviewImage] = useState(null); // { url, label }
 
-  // Tải danh sách ticket từ Backend
+  // Tải danh sách ticket từ Backend (bao gồm cả phiếu đang chụp AI để tab Đang chụp AI hiển thị chính xác)
   const fetchReturns = async () => {
     try {
       setIsRefreshing(true);
-      const res = await returnApi.adminGetAllReturns();
+      const res = await returnApi.adminGetAllReturns({ includeDrafts: true });
       const data = res.data?.data || res.data || [];
       setReturnsList(Array.isArray(data) ? data : []);
     } catch (err) {

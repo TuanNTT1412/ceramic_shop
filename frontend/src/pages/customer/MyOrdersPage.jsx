@@ -1888,19 +1888,30 @@ const MyOrdersContent = ({ account }) => {
                         const rawUrl = resolveAiMediaUrl(
                           captured[s.key] || captured[s.altKey],
                         );
-                        const overlayUrl = resolveAiMediaUrl(
+                        const singleAnnotatedUrl = resolveAiMediaUrl(
+                          result[`annotated_${s.altKey}`],
+                        );
+                        const tripletOverlayUrl = resolveAiMediaUrl(
                           result[s.altKey],
                         );
                         const hasDefect =
                           defectViews.has(s.altKey) || defectViews.has(s.key);
-                        // Nếu góc có lỗi -> hiện ảnh khoanh lỗi (panel 3 bên phải của ảnh 3-panel), nếu không lỗi -> hiện ảnh chụp gốc của khách
-                        const isAnnotated = Boolean(hasDefect && overlayUrl);
-                        const url = isAnnotated ? overlayUrl : rawUrl;
+                        // Nếu góc có lỗi -> ưu tiên ảnh đơn đã khoanh lỗi sắc nét (fallback sang panel 3 bên phải của ảnh 3-panel), không lỗi -> ảnh chụp gốc của khách
+                        const isAnnotated = Boolean(
+                          hasDefect && (singleAnnotatedUrl || tripletOverlayUrl),
+                        );
+                        const isTripletPanel = Boolean(
+                          isAnnotated && !singleAnnotatedUrl && tripletOverlayUrl,
+                        );
+                        const url = isAnnotated
+                          ? singleAnnotatedUrl || tripletOverlayUrl
+                          : rawUrl;
                         return {
                           ...s,
                           url,
                           fallbackUrl: rawUrl,
                           isAnnotated,
+                          isTripletPanel,
                         };
                       })
                       .filter((s) => Boolean(s.url));
@@ -1924,6 +1935,7 @@ const MyOrdersContent = ({ account }) => {
                                   fallbackUrl: s.fallbackUrl,
                                   label: `Góc ${s.label}${s.isAnnotated ? " — Có khuyết tật" : " — Nguyên vẹn"}`,
                                   isAnnotated: s.isAnnotated,
+                                  isTripletPanel: s.isTripletPanel,
                                 })
                               }
                               className="rounded-lg overflow-hidden border border-outline-variant/40 dark:border-[var(--dark-border)] bg-surface-container-low dark:bg-[var(--dark-bg-page)] cursor-zoom-in group relative"
@@ -1941,7 +1953,7 @@ const MyOrdersContent = ({ account }) => {
                                     }
                                   }}
                                   className={`w-full h-full object-cover transition-transform duration-200 group-hover:scale-105 ${
-                                    s.isAnnotated ? "object-right" : "object-center"
+                                    s.isTripletPanel ? "object-right" : "object-center"
                                   }`}
                                 />
                                 {s.isAnnotated && (
@@ -2053,7 +2065,7 @@ const MyOrdersContent = ({ account }) => {
                 </span>
               </button>
             </div>
-            {aiPreviewImage.isAnnotated ? (
+            {aiPreviewImage.isTripletPanel ? (
               <div className="max-h-[82vh] max-w-[82vh] w-full aspect-square rounded-xl overflow-hidden bg-black/40 shadow-2xl border border-white/15">
                 <img
                   src={aiPreviewImage.url}

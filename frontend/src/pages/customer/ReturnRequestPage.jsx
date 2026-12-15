@@ -1,9 +1,31 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { orderApi, returnApi } from '../../api';
 import { formatCurrency } from '../../utils/format';
 import { useToast } from '../../context';
 import { RETURN_REASONS, ROUTES } from '../../constants';
+
+const DEFECT_TYPE_LABELS = {
+  CRACK: 'Vết nứt',
+  CHIP: 'Vết mẻ',
+  STAIN: 'Vết ố / bẩn',
+  RIBBON: 'Dị vật',
+  THREAD: 'Dị vật dạng sợi',
+  DEFECTIVE: 'Phát hiện khuyết tật',
+  INTACT: 'Nguyên vẹn',
+};
+
+const formatDefectTypeVi = (rawType) => {
+  if (!rawType) return 'Không phát hiện';
+  return String(rawType)
+    .split(',')
+    .map((part) => {
+      const k = part.trim().toUpperCase();
+      return DEFECT_TYPE_LABELS[k] || part.trim();
+    })
+    .filter(Boolean)
+    .join(', ');
+};
 
 export const ReturnRequestPage = () => {
   const { orderId } = useParams();
@@ -23,6 +45,10 @@ export const ReturnRequestPage = () => {
   // Kết quả sau khi tạo ticket
   const [createdResult, setCreatedResult] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
+  const [syncState, setSyncState] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'error'
+  const [syncedReturn, setSyncedReturn] = useState(null);
+  const [previewImage, setPreviewImage] = useState(null);
+  const syncedSessionRef = useRef(null);
 
   const captureUrl = createdResult?.captureUrl;
   const aiOrigin = useMemo(() => {
@@ -37,12 +63,86 @@ export const ReturnRequestPage = () => {
   const isAiDone =
     aiStatus?.pipeline_status === 'ready' || aiStatus?.pipeline_status === 'done';
 
-  const resolveAiMediaUrl = (url) => {
+  const resolveAiMediaUrl = useCallback((url) => {
     if (typeof url !== 'string' || !url.trim()) return null;
     if (/^https?:\/\//i.test(url)) return url;
     if (!aiOrigin) return url;
     return `${aiOrigin}${url.startsWith('/') ? '' : '/'}${url}`;
-  };
+  }, [aiOrigin]);
+
+  const buildInspectionPayload = useCallback((statusData, sessionId) => {
+    const views = statusData?.views || {};
+    const capturedFromStatus = statusData?.captured_images || {};
+    const capturedImages = {
+      truoc: resolveAiMediaUrl(capturedFromStatus.truoc || views.front?.url) || null,
+      sau: resolveAiMediaUrl(capturedFromStatus.sau || views.back?.url) || null,
+      trai: resolveAiMediaUrl(capturedFromStatus.trai || views.left?.url) || null,
+      phai: resolveAiMediaUrl(capturedFromStatus.phai || views.right?.url) || null,
+    };
+
+    const rawResultImages = statusData?.result_images || {};
+    const rawAnnotatedImages = statusData?.annotated_images || {};
+    const resultImages = {};
+    ['front', 'back', 'left', 'right'].forEach((k) => {
+      const rUrl = resolveAiMediaUrl(rawResultImages[k]);
+      const aUrl = resolveAiMediaUrl(rawAnnotatedImages[k] || rawResultImages[`annotated_${k}`]);
+      if (rUrl) resultImages[k] = rUrl;
+      if (aUrl) resultImages[`annotated_${k}`] = aUrl;
+    });
+
+    const aiDetectedDamage = Boolean(statusData?.is_damaged);
+    const rawScore =
+      typeof statusData?.ai_damage_score === 'number'
+        ? statusData.ai_damage_score
+        : typeof statusData?.damage_percentage === 'number'
+        ? statusData.damage_percentage / 100
+        : 0;
+    const aiDamageScore = Math.max(0, Math.min(1, Number(rawScore.toFixed(4)) || 0));
+
+    return {
+      captureSessionId: sessionId,
+      capturedImages,
+      aiDetectedDamage,
+      aiDamageScore,
+      aiDefectType: statusData?.defect_type || (aiDetectedDamage ? 'DEFECTIVE' : 'INTACT'),
+      customerAgreedWithAi: true,
+      defectDetails: Array.isArray(statusData?.defect_details) ? statusData.defect_details : [],
+      resultImages,
+    };
+  }, [resolveAiMediaUrl]);
+
+  const syncAiInspectionToShop = useCallback(async (statusData, forceRetry = false) => {
+    const returnId = createdResult?.returnRequest?.id;
+    const sessionId = createdResult?.captureSessionId;
+    if (!returnId || !sessionId || !statusData) return;
+    if (!forceRetry && syncedSessionRef.current === sessionId) return;
+
+    syncedSessionRef.current = sessionId;
+    setSyncState('syncing');
+    try {
+      const payload = buildInspectionPayload(statusData, sessionId);
+      const res = await returnApi.submitAiInspection(returnId, payload);
+      const updated = res?.data?.data || res?.data || null;
+      if (updated) setSyncedReturn(updated);
+      setSyncState('synced');
+    } catch (err) {
+      // Nếu webhook đã lưu từ trước, đọc lại chi tiết phiếu từ DB để xác nhận
+      try {
+        const detailRes = await returnApi.getMyReturnDetail(returnId);
+        const existing = detailRes?.data?.data || detailRes?.data || null;
+        if (existing?.aiInspection && existing.status !== 'DRAFT_INSPECTING') {
+          setSyncedReturn(existing);
+          setSyncState('synced');
+          return;
+        }
+      } catch {
+        // bỏ qua lỗi phụ
+      }
+      console.error('Lỗi đồng bộ kết quả AI về hệ thống:', err);
+      syncedSessionRef.current = null;
+      setSyncState('error');
+    }
+  }, [createdResult?.returnRequest?.id, createdResult?.captureSessionId, buildInspectionPayload]);
 
   useEffect(() => {
     const sessionId = createdResult?.captureSessionId;
@@ -66,11 +166,13 @@ export const ReturnRequestPage = () => {
         if (!isMounted) return;
         setAiStatus(data);
 
-        if (
-          data?.pipeline_status === 'ready' ||
-          data?.pipeline_status === 'done' ||
-          data?.pipeline_status === 'error'
-        ) {
+        if (data?.pipeline_status === 'ready' || data?.pipeline_status === 'done') {
+          if (timer) {
+            clearInterval(timer);
+            timer = null;
+          }
+          syncAiInspectionToShop(data);
+        } else if (data?.pipeline_status === 'error') {
           if (timer) {
             clearInterval(timer);
             timer = null;
@@ -88,7 +190,7 @@ export const ReturnRequestPage = () => {
       isMounted = false;
       if (timer) clearInterval(timer);
     };
-  }, [createdResult?.captureSessionId, aiOrigin]);
+  }, [createdResult?.captureSessionId, aiOrigin, syncAiInspectionToShop]);
 
   useEffect(() => {
     if (!orderId) {
@@ -165,6 +267,10 @@ export const ReturnRequestPage = () => {
       });
 
       if (!res.success || !res.data?.returnRequest) throw new Error('Phản hồi tạo yêu cầu đổi trả không hợp lệ.');
+      syncedSessionRef.current = null;
+      setSyncState('idle');
+      setSyncedReturn(null);
+      setAiStatus(null);
       setCreatedResult(res.data);
       toast.success('Khởi tạo yêu cầu trả hàng thành công! Vui lòng quét mã QR để giám định ảnh.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -321,25 +427,29 @@ export const ReturnRequestPage = () => {
                     )}
                     {isAiDone && (
                       <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
-                        {typeof aiStatus.is_damaged === 'boolean'
-                          ? `Kết quả sơ bộ: ${aiStatus.is_damaged ? `Phát hiện hư hại (${aiStatus.severity || 'DAMAGED'})` : `Nguyên vẹn (${aiStatus.severity || 'INTACT'})`}`
-                          : 'Kết quả giám định đã sẵn sàng. Bấm "Xem kết quả AI" để xem chi tiết 4 góc.'}
+                        {syncState === 'syncing'
+                          ? 'Đang lưu kết quả giám định vào hệ thống đơn hàng...'
+                          : syncState === 'synced'
+                          ? 'Hồ sơ giám định đã được lưu vào hệ thống và chuyển về xưởng xét duyệt.'
+                          : syncState === 'error'
+                          ? 'Chưa đồng bộ được kết quả vào đơn hàng — vui lòng bấm "Lưu kết quả" bên cạnh.'
+                          : 'Đã hoàn tất phân tích 4 góc tác phẩm.'}
                       </div>
                     )}
                   </div>
                 </div>
 
-                {isAiDone && aiOrigin && (
+                {isAiDone && (
                   <div className="flex items-center gap-2 shrink-0">
-                    <a
-                      href={`${aiOrigin}/result/${createdResult.captureSessionId}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
-                    >
-                      <span>Xem kết quả AI</span>
-                      <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                    </a>
+                    {syncState === 'error' && (
+                      <button
+                        type="button"
+                        onClick={() => syncAiInspectionToShop(aiStatus, true)}
+                        className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Lưu kết quả lại
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => navigate(ROUTES.MY_ORDERS)}
@@ -351,51 +461,207 @@ export const ReturnRequestPage = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { key: 'front', label: 'Trước' },
-                  { key: 'back', label: 'Sau' },
-                  { key: 'left', label: 'Trái' },
-                  { key: 'right', label: 'Phải' },
-                ].map((slot) => {
-                  const view = aiStatus?.views?.[slot.key];
-                  const imgSrc = resolveAiMediaUrl(view?.url);
-                  const isUploaded = view?.status === 'uploaded' && Boolean(imgSrc);
-                  return (
-                    <div
-                      key={slot.key}
-                      className="rounded-xl border border-outline-variant/40 dark:border-[var(--dark-border)] bg-surface-container/30 dark:bg-[var(--dark-bg-page)] overflow-hidden flex flex-col"
-                    >
-                      <div className="aspect-square w-full relative flex items-center justify-center bg-[#f3ece2] dark:bg-[#1a1613]">
-                        {isUploaded ? (
-                          <img
-                            src={imgSrc}
-                            alt={`Góc ${slot.label}`}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex flex-col items-center gap-1 text-on-surface-variant/60 dark:text-[#FAF3EA]/50 p-3 text-center">
-                            <span className="material-symbols-outlined text-2xl">photo_camera</span>
-                            <span className="text-[11px]">Chờ chụp</span>
-                          </div>
-                        )}
-                        <span
-                          className={`absolute top-2 right-2 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                            isUploaded
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-black/50 text-white'
-                          }`}
-                        >
-                          {isUploaded ? 'Đã tải' : 'Chờ'}
-                        </span>
+              {/* Bảng thống kê kết quả giám định AI dành riêng cho khách hàng (không chuyển sang trang nội bộ AI) */}
+              {isAiDone && (() => {
+                const aiRec = syncedReturn?.aiInspection;
+                const isDamaged =
+                  typeof aiRec?.aiDetectedDamage === 'boolean'
+                    ? aiRec.aiDetectedDamage
+                    : Boolean(aiStatus?.is_damaged);
+                const damageScore =
+                  typeof aiRec?.aiDamageScore === 'number'
+                    ? aiRec.aiDamageScore
+                    : typeof aiStatus?.ai_damage_score === 'number'
+                    ? aiStatus.ai_damage_score
+                    : typeof aiStatus?.damage_percentage === 'number'
+                    ? aiStatus.damage_percentage / 100
+                    : 0;
+                const damagePct = Number((damageScore * 100).toFixed(2));
+                const itemTotal =
+                  syncedReturn?.orderDetail?.subTotal ??
+                  createdResult?.returnRequest?.orderDetail?.subTotal ??
+                  createdResult?.returnRequest?.subTotal ??
+                  (createdResult?.returnRequest?.unitPrice || 0) * (createdResult?.returnRequest?.quantity || 1);
+                const estimatedRefund =
+                  aiRec?.estimatedRefundAmount != null
+                    ? aiRec.estimatedRefundAmount
+                    : isDamaged
+                    ? Math.round(itemTotal * damageScore)
+                    : 0;
+                const defectTypeText = formatDefectTypeVi(
+                  aiRec?.aiDefectType || aiStatus?.defect_type || (isDamaged ? 'DEFECTIVE' : 'INTACT')
+                );
+                const totalDefects =
+                  typeof aiStatus?.total_defects === 'number'
+                    ? aiStatus.total_defects
+                    : Array.isArray(aiRec?.defectDetails)
+                    ? aiRec.defectDetails.length
+                    : 0;
+
+                return (
+                  <div className="rounded-xl border border-outline-variant/50 dark:border-[var(--dark-border)] bg-[#fdfbf7] dark:bg-[var(--dark-bg-page)] p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/40 dark:border-[var(--dark-border)] pb-3">
+                      <div className="text-xs font-bold uppercase tracking-wider text-on-surface dark:text-[#FAF3EA]">
+                        Bảng Thống Kê Kết Quả Giám Định AI
                       </div>
-                      <div className="px-2.5 py-1.5 text-center text-xs font-semibold text-on-surface dark:text-[#FAF3EA] border-t border-outline-variant/30 dark:border-[var(--dark-border)]">
-                        {slot.label}
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          isDamaged
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        }`}
+                      >
+                        {isDamaged ? `Phát hiện hư hại (${totalDefects} vị trí)` : 'Nguyên vẹn (0 khuyết tật)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3.5 rounded-lg bg-white dark:bg-[var(--dark-bg-card)] border border-outline-variant/30 dark:border-[var(--dark-border)]">
+                        <div className="text-[11px] text-on-surface-variant dark:text-[#FAF3EA]/70">
+                          Tỷ lệ hư hại bề mặt
+                        </div>
+                        <div className={`text-lg font-bold font-mono mt-1 ${isDamaged ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                          {damagePct}%
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-lg bg-white dark:bg-[var(--dark-bg-card)] border border-outline-variant/30 dark:border-[var(--dark-border)]">
+                        <div className="text-[11px] text-on-surface-variant dark:text-[#FAF3EA]/70">
+                          Phân loại tình trạng
+                        </div>
+                        <div className="text-sm font-bold text-on-surface dark:text-[#FAF3EA] mt-1.5">
+                          {defectTypeText}
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-lg bg-white dark:bg-[var(--dark-bg-card)] border border-outline-variant/30 dark:border-[var(--dark-border)]">
+                        <div className="text-[11px] text-on-surface-variant dark:text-[#FAF3EA]/70">
+                          Dự tính số tiền hoàn trả
+                        </div>
+                        <div className="text-lg font-bold font-mono text-primary mt-1">
+                          {formatCurrency(estimatedRefund)}
+                        </div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <p className="text-[11px] text-on-surface-variant dark:text-[#FAF3EA]/70">
+                      * Giá trị sản phẩm: <strong>{formatCurrency(itemTotal)}</strong>. Mức hoàn tiền trên là ước tính sơ bộ từ hệ thống AI; số tiền cuối cùng sẽ được xưởng xác nhận khi duyệt phiếu.
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {/* Lưới 4 ảnh sản phẩm: không lỗi hiện ảnh chụp gốc, có lỗi hiện ảnh khoanh vùng lỗi + phóng to ngay tại trang */}
+              {(() => {
+                const aiRec = syncedReturn?.aiInspection;
+                const defectList = Array.isArray(aiRec?.defectDetails)
+                  ? aiRec.defectDetails
+                  : Array.isArray(aiStatus?.defect_details)
+                  ? aiStatus.defect_details
+                  : [];
+                const defectViews = new Set(
+                  defectList.map((d) => String(d?.view || '').toLowerCase()).filter(Boolean)
+                );
+                const resultImgs = aiRec?.resultImages || aiStatus?.result_images || {};
+                const annotatedImgs = aiStatus?.annotated_images || {};
+
+                return (
+                  <div className="space-y-2">
+                    {isAiDone && (
+                      <div className="text-xs font-semibold text-on-surface dark:text-[#FAF3EA]">
+                        Ảnh sản phẩm 4 góc{' '}
+                        <span className="text-[11px] font-normal text-on-surface-variant dark:text-[#FAF3EA]/70">
+                          (góc có lỗi được tô khoanh vùng màu đỏ/cam — nhấn vào ảnh để phóng to)
+                        </span>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { key: 'front', capKey: 'truoc', label: 'Trước' },
+                        { key: 'back', capKey: 'sau', label: 'Sau' },
+                        { key: 'left', capKey: 'trai', label: 'Trái' },
+                        { key: 'right', capKey: 'phai', label: 'Phải' },
+                      ].map((slot) => {
+                        const view = aiStatus?.views?.[slot.key];
+                        const rawSrc = resolveAiMediaUrl(
+                          aiRec?.capturedImages?.[slot.capKey] ||
+                            aiStatus?.captured_images?.[slot.capKey] ||
+                            view?.url
+                        );
+                        const singleAnnSrc = resolveAiMediaUrl(
+                          annotatedImgs[slot.key] || resultImgs[`annotated_${slot.key}`]
+                        );
+                        const tripletSrc = resolveAiMediaUrl(resultImgs[slot.key]);
+                        const hasDefect =
+                          isAiDone && (defectViews.has(slot.key) || defectViews.has(slot.capKey));
+                        const isAnnotated = Boolean(hasDefect && (singleAnnSrc || tripletSrc));
+                        const isTripletPanel = Boolean(isAnnotated && !singleAnnSrc && tripletSrc);
+                        const imgSrc = isAnnotated ? singleAnnSrc || tripletSrc : rawSrc;
+                        const isUploaded = Boolean(imgSrc) && (isAiDone || view?.status === 'uploaded');
+                        const slotDefects = defectList.filter((d) => {
+                          const dv = String(d?.view || '').toLowerCase();
+                          return dv === slot.key || dv === slot.capKey;
+                        });
+
+                        return (
+                          <div
+                            key={slot.key}
+                            onClick={() => {
+                              if (!isUploaded) return;
+                              setPreviewImage({
+                                url: imgSrc,
+                                fallbackUrl: rawSrc,
+                                label: `Góc ${slot.label}${isAnnotated ? ' — Phát hiện khuyết tật' : isAiDone ? ' — Nguyên vẹn' : ''}`,
+                                isTripletPanel,
+                                defects: slotDefects,
+                              });
+                            }}
+                            className={`rounded-xl border border-outline-variant/40 dark:border-[var(--dark-border)] bg-surface-container/30 dark:bg-[var(--dark-bg-page)] overflow-hidden flex flex-col ${
+                              isUploaded ? 'cursor-zoom-in group' : ''
+                            }`}
+                          >
+                            <div className="aspect-square w-full relative flex items-center justify-center bg-[#f3ece2] dark:bg-[#1a1613] overflow-hidden">
+                              {isUploaded ? (
+                                <img
+                                  src={imgSrc}
+                                  alt={`Góc ${slot.label}`}
+                                  onError={(e) => {
+                                    if (rawSrc && e.currentTarget.src !== rawSrc) {
+                                      e.currentTarget.src = rawSrc;
+                                    }
+                                  }}
+                                  className={`w-full h-full object-cover transition-transform duration-200 group-hover:scale-105 ${
+                                    isTripletPanel ? 'object-right' : 'object-center'
+                                  }`}
+                                />
+                              ) : (
+                                <div className="flex flex-col items-center gap-1 text-on-surface-variant/60 dark:text-[#FAF3EA]/50 p-3 text-center">
+                                  <span className="material-symbols-outlined text-2xl">photo_camera</span>
+                                  <span className="text-[11px]">Chờ chụp</span>
+                                </div>
+                              )}
+                              <span
+                                className={`absolute top-2 right-2 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                  isAnnotated
+                                    ? 'bg-rose-600 text-white'
+                                    : isUploaded
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-black/50 text-white'
+                                }`}
+                              >
+                                {isAnnotated ? 'Có lỗi' : isAiDone && isUploaded ? 'Nguyên vẹn' : isUploaded ? 'Đã tải' : 'Chờ'}
+                              </span>
+                            </div>
+                            <div className="px-2.5 py-1.5 text-center text-xs font-semibold text-on-surface dark:text-[#FAF3EA] border-t border-outline-variant/30 dark:border-[var(--dark-border)]">
+                              {slot.label}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Quy trình các bước */}
@@ -656,6 +922,66 @@ export const ReturnRequestPage = () => {
           </form>
         )}
       </div>
+
+      {/* Lightbox phóng to ảnh sản phẩm ngay tại trang hiện tại */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full max-h-[90vh] flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between text-white text-xs px-1">
+              <span className="font-semibold tracking-wide">{previewImage.label}</span>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                title="Đóng"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+            {previewImage.isTripletPanel ? (
+              <div className="max-h-[78vh] max-w-[78vh] w-full aspect-square rounded-xl overflow-hidden bg-black/40 shadow-2xl border border-white/15">
+                <img
+                  src={previewImage.url}
+                  alt={previewImage.label}
+                  onError={(e) => {
+                    if (previewImage.fallbackUrl && e.currentTarget.src !== previewImage.fallbackUrl) {
+                      e.currentTarget.src = previewImage.fallbackUrl;
+                    }
+                  }}
+                  className="w-full h-full object-cover object-right"
+                />
+              </div>
+            ) : (
+              <img
+                src={previewImage.url}
+                alt={previewImage.label}
+                onError={(e) => {
+                  if (previewImage.fallbackUrl && e.currentTarget.src !== previewImage.fallbackUrl) {
+                    e.currentTarget.src = previewImage.fallbackUrl;
+                  }
+                }}
+                className="max-h-[78vh] max-w-full rounded-xl object-contain bg-black/40 shadow-2xl border border-white/15"
+              />
+            )}
+            {Array.isArray(previewImage.defects) && previewImage.defects.length > 0 && (
+              <div className="w-full bg-black/60 border border-white/15 rounded-lg px-3.5 py-2 text-xs text-white flex flex-wrap items-center gap-2">
+                <span className="text-rose-300 font-semibold">Vị trí lỗi phát hiện:</span>
+                {previewImage.defects.map((d, idx) => (
+                  <span key={idx} className="px-2 py-0.5 rounded bg-rose-600/80 text-white text-[11px] font-medium">
+                    {formatDefectTypeVi(d.category)} ({Math.round(d.area_pixels || 0)} px)
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
