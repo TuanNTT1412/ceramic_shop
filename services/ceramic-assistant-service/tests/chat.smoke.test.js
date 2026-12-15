@@ -10,10 +10,13 @@ process.env.CHATBOT_REQUEST_TIMEOUT_MS = '10000';
 const convId = '11111111-1111-4111-8111-111111111111';
 const reqId1 = '22222222-2222-4222-8222-222222222222';
 const reqId2 = '33333333-3333-4333-8333-333333333333';
+const reqId3 = '44444444-4444-4444-8444-444444444444';
+const openAIModel = { id: 'gpt-4.1-mini', name: 'gpt-4.1-mini', enabled: true, provider: 'OpenAI', default: false };
 
 const sampleModels = [
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', enabled: true, provider: 'Google', default: true },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', enabled: false, provider: 'Google', default: false },
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna', enabled: true, provider: 'OpenAI', default: true },
+  { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', enabled: true, provider: 'OpenAI', default: false },
+  openAIModel,
 ];
 
 let mockIdentityServer;
@@ -23,6 +26,7 @@ let baseUrl;
 let pythonMode = 'ok';
 let pythonAskCalls = 0;
 let lastChatbotSecret = null;
+let lastTurn;
 
 const identityFailures = {
   'identity-unavailable': [503, { message: 'Fixture outage' }],
@@ -78,6 +82,10 @@ before(async () => {
     }
 
     if (req.url === '/internal/models' && req.method === 'GET') {
+      if (pythonMode === 'invalid-provider') {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ detail: 'invalid_provider' }));
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(sampleModels));
     }
@@ -100,6 +108,7 @@ before(async () => {
       req.on('data', (chunk) => { raw += chunk; });
       req.on('end', () => {
         const body = JSON.parse(raw);
+        lastTurn = body;
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -193,8 +202,14 @@ describe('Ceramic Assistant Service smoke tests', () => {
     const body = await res.json();
     assert.equal(res.status, 200);
     assert.equal(body.success, true);
-    assert.equal(body.data.length, 2);
+    assert.deepEqual(body.data, sampleModels);
     assert.equal(lastChatbotSecret, process.env.CHATBOT_INTERNAL_SECRET);
+    pythonMode = 'invalid-provider';
+    const invalid = await fetch(`${baseUrl}/api/v1/chat/models`, {
+      headers: { Authorization: 'Bearer user-1-token' },
+    });
+    assert.equal(invalid.status, 503);
+    assert.match((await invalid.json()).message, /CHAT_LLM_PROVIDER=openai/);
   });
 
   it('POST /api/v1/chat/conversations validates model selection against enabled models', async () => {
@@ -204,7 +219,7 @@ describe('Ceramic Assistant Service smoke tests', () => {
         'Content-Type': 'application/json',
         Authorization: 'Bearer user-1-token',
       },
-      body: JSON.stringify({ selectedModel: 'gemini-2.5-pro' }),
+      body: JSON.stringify({ selectedModel: 'gpt-4.1' }),
     });
     const body = await res.json();
     assert.equal(res.status, 400);
@@ -243,21 +258,25 @@ describe('Ceramic Assistant Service smoke tests', () => {
     let activeTurnToken = null;
     let nextSeq = 0;
     let lockBusy = false;
+    let selectedModel = 'gpt-6-luna';
+    let contextState = null;
 
     const fakeTx = {
       chatConversation: {
         findFirst: async ({ where, select }) => {
           if (where.userId !== 'user-1' || where.id !== convId) return null;
           if (select?.nextSequence) {
-            return { nextSequence: nextSeq, contextState: null, selectedModel: 'gemini-2.5-flash', title: 'Cuộc trò chuyện mới' };
+            return { nextSequence: nextSeq, contextState, selectedModel, title: 'Cuộc trò chuyện mới' };
           }
-          return { id: convId, title: 'Cuộc trò chuyện mới', selectedModel: 'gemini-2.5-flash' };
+          return { id: convId, title: 'Cuộc trò chuyện mới', selectedModel };
         },
         updateMany: async ({ where, data }) => {
           if (where.userId !== 'user-1' || where.id !== convId) return { count: 0 };
           if (lockBusy && where.OR) return { count: 0 };
           if (where.turnToken && where.turnToken !== activeTurnToken) return { count: 0 };
           if ('turnToken' in data) activeTurnToken = data.turnToken;
+          if ('contextState' in data) contextState = data.contextState;
+          if ('selectedModel' in data) selectedModel = data.selectedModel;
           if (data.nextSequence?.increment) nextSeq += data.nextSequence.increment;
           return { count: 1 };
         },
@@ -366,6 +385,27 @@ describe('Ceramic Assistant Service smoke tests', () => {
       assert.equal(data.assistantMessage.requestId, reqId2);
       assert.deepEqual(messages.filter((message) => message.requestId === reqId2).map((message) => message.role),
         ['USER', 'ASSISTANT']);
+
+      selectedModel = 'gemini-2.5-flash';
+      const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer user-1-token' };
+      const models = await fetch(`${baseUrl}/api/v1/chat/models`, { headers });
+      assert.equal(models.status, 200);
+      assert.deepEqual((await models.json()).data, sampleModels);
+      const priorState = contextState;
+      const priorMessageIds = messages.map((message) => message.id);
+      const switched = await fetch(`${baseUrl}/api/v1/chat/conversations/${convId}`, {
+        method: 'PATCH', headers, body: JSON.stringify({ selectedModel: openAIModel.id }),
+      });
+      assert.equal(switched.status, 200);
+      assert.equal((await switched.json()).data.selectedModel, openAIModel.id);
+      assert.deepEqual(contextState, priorState);
+      assert.deepEqual(messages.map((message) => message.id), priorMessageIds);
+      const next = await fetch(`${baseUrl}/api/v1/chat/conversations/${convId}/messages`, {
+        method: 'POST', headers, body: JSON.stringify({ question: 'Câu tiếp theo', requestId: reqId3 }),
+      });
+      assert.equal(next.status, 201);
+      assert.equal((await next.json()).data.assistantMessage.usedModel, openAIModel.id);
+      assert.deepEqual(lastTurn.conversation, priorState);
     } finally {
       prisma.chatConversation.findFirst = origFindFirst;
       prisma.chatConversation.updateMany = origUpdateMany;

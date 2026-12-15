@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { chatApi } from '../../api';
 import { ChatHeader } from '../../components/chat/ChatHeader';
 import { ChatInput } from '../../components/chat/ChatInput';
+import { ChatModelSelect } from '../../components/chat/ChatModelSelect';
 import { ChatMessage } from '../../components/chat/ChatMessage';
 import { ChatSidebar } from '../../components/chat/ChatSidebar';
 import { ROUTES } from '../../constants';
@@ -349,11 +350,11 @@ function ChatSession({ user, logout }) {
   const currentFailedTurn = failedTurnByConv[currentTurnKey] || null;
 
   const preferredModel = routeConversationId
-    ? activeConversation?.selectedModel || defaultModelId
+    ? activeConversation?.selectedModel
     : newChatModel || defaultModelId;
   const modelIsEnabled = (id) => models.some((model) => model.id === id && model.enabled);
-  const selectedModel = modelIsEnabled(preferredModel) ? preferredModel : (routeConversationId ? '' : defaultModelId);
-  const chatInputDisabled = !selectedModel || Boolean(routeConversationId && !activeConversation);
+  const selectedModel = modelIsEnabled(preferredModel) ? preferredModel : '';
+  const chatInputDisabled = !selectedModel || isUpdatingModel || Boolean(routeConversationId && !activeConversation);
   const isLoadingHistory = loadingMessagesByConv.has(routeConversationId);
 
   // Smart auto-scroll
@@ -661,14 +662,7 @@ function ChatSession({ user, logout }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <ChatHeader
           title={activeConversation?.title}
-          models={models}
-          modelsLoading={modelsLoading}
-          modelsError={modelsError}
-          selectedModel={selectedModel}
-          isUpdatingModel={isUpdatingModel}
-          onSelectModel={handleSelectModel}
           onOpenSidebar={() => setIsMobileSidebarOpen(true)}
-          onRetryModels={loadModels}
         />
 
         {/* Khu vực hiển thị tin nhắn */}
@@ -814,6 +808,19 @@ function ChatSession({ user, logout }) {
           onSend={() => handleSend()}
           disabled={chatInputDisabled}
           isSending={isSendingCurrent}
+          modelSelect={(
+            <ChatModelSelect
+              key={currentTurnKey}
+              models={models}
+              modelsLoading={modelsLoading}
+              modelsError={modelsError}
+              selectedModel={selectedModel}
+              unavailableModel={Boolean(preferredModel && !selectedModel)}
+              isUpdatingModel={isUpdatingModel}
+              onSelectModel={handleSelectModel}
+              onRetryModels={loadModels}
+            />
+          )}
         />
       </div>
 
