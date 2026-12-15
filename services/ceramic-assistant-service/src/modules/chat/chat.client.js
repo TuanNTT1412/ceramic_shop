@@ -4,12 +4,10 @@ function chatError(status, appCode, message) {
   return Object.assign(new Error(message), { status, appCode });
 }
 
-const googleId = /^gemini-[a-z0-9][a-z0-9.-]*$/;
-const openRouterId = /^[a-z0-9][a-z0-9.-]*\/[a-z0-9][a-z0-9.-]*:free$/;
-const providerModelIds = { Google: googleId, Groq: /^openai\/gpt-oss-(20|120)b$/, OpenRouter: openRouterId };
-const modelId = z.string().max(120).refine(id => Object.values(providerModelIds).some(pattern => pattern.test(id)));
+const openAIId = /^(?:gpt|o[0-9]+)-[a-z0-9][a-z0-9.-]*$/;
+const modelId = z.string().max(120).regex(openAIId);
 const models = z.array(z.object({
-  id: modelId, name: z.string(), enabled: z.boolean(), provider: z.enum(['Google', 'Groq', 'OpenRouter']), default: z.boolean(),
+  id: modelId, name: z.string(), enabled: z.boolean(), provider: z.literal('OpenAI'), default: z.boolean(),
 })).min(1).max(6);
 
 const citation = z.object({
@@ -51,10 +49,15 @@ function providerError(reason) {
   switch (reason) {
     case 'not_configured':
     case 'invalid_configuration':
-    case 'invalid_provider':
       return chatError(503, 'CHATBOT_NOT_CONFIGURED', 'Cấu hình dịch vụ AI chưa đầy đủ hoặc chưa hợp lệ.');
+    case 'invalid_provider':
+      return chatError(503, 'CHATBOT_NOT_CONFIGURED', 'Hãy đặt CHAT_LLM_PROVIDER=openai cho dịch vụ chatbot.');
     case 'rate_limited':
       return chatError(503, 'CHATBOT_RATE_LIMITED', 'Model đang giới hạn lượt gọi. Bạn có thể gửi lại sau.');
+    case 'quota_exhausted':
+      return chatError(503, 'CHATBOT_QUOTA_EXHAUSTED', 'Tài khoản dịch vụ AI đã hết hạn mức sử dụng.');
+    case 'invalid_output':
+      return chatError(502, 'CHATBOT_INVALID_OUTPUT', 'Dịch vụ AI trả về dữ liệu sai định dạng.');
     case 'model_unavailable':
       return chatError(503, 'CHATBOT_MODEL_UNAVAILABLE', 'Model đang không khả dụng.');
     case 'timeout':
@@ -121,9 +124,7 @@ async function request(path, schema, body) {
 
 async function listModels() {
   const data = await request('/internal/models', models);
-  const oneProvider = data.every(model => model.provider === data[0].provider &&
-    providerModelIds[model.provider].test(model.id));
-  if (!oneProvider || new Set(data.map(model => model.id)).size !== data.length ||
+  if (new Set(data.map(model => model.id)).size !== data.length ||
       data.filter(model => model.enabled && model.default).length !== 1) {
     throw chatError(502, 'CHATBOT_INVALID_RESPONSE', 'Chưa xác định được model chatbot mặc định.');
   }
