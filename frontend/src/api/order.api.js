@@ -53,7 +53,6 @@ export const orderApi = {
   setCachedDashboardSummary: (summary) => adminDashboardCache.set('summary', summary),
   adminGetAllOrders: (params) => adminOrdersCache.load(params, () => client.get('/orders/admin', { params })),
   getCachedAdminOrders: (params) => adminOrdersCache.peek(params),
-  adminGetOrderDetail: (id) => client.get(`/orders/admin/${id}`),
   adminUpdateOrderStatus: (id, data) => afterInvalidation(
     afterCatalogChange(client.patch(`/orders/admin/${id}/status`, data)),
     adminOrdersCache

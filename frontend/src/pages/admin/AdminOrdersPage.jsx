@@ -5,157 +5,6 @@ import { AdminButton } from '../../components/layout';
 import { TableSkeletonRows } from '../../components/ui';
 import { formatCurrency, formatDate, formatPhoneNumber } from '../../utils/format';
 
-// Dữ liệu mẫu đồng bộ 100% với thiết kế Stitch & database Prisma
-const INITIAL_ORDERS = [
-  {
-    id: 'ord-0891',
-    orderCode: 'ORD-241028-0891',
-    createdAt: new Date().toISOString(),
-    customer: {
-      name: 'Nguyễn Thu Thảo',
-      email: 'thao.nguyen@gmail.com',
-    },
-    receiverName: 'Thu Thảo',
-    receiverPhone: '0918.423.882',
-    deliveryType: 'SHIPPING',
-    deliveryAddress: 'P1402 Lancaster Núi Trúc, Ba Đình, Hà Nội',
-    shippingProvider: 'GHTK',
-    trackingCode: null,
-    totalAmount: 2450000,
-    shippingFee: 0,
-    paymentMethod: 'PAYOS',
-    paymentStatus: 'PAID',
-    orderStatus: 'PROCESSING',
-    cancelReason: null,
-    orderDetails: [
-      {
-        id: 'det-1',
-        productName: 'Bình Hút Tài Lộc Men Lam',
-        classification: 'Men Lam Cổ Bát Tràng • Vuốt tay thủ công',
-        unitPrice: 1650000,
-        quantity: 1,
-        subTotal: 1650000,
-        image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD9AJFnV38D6C27OAxIQiumUrFtApciDag5VEGlcl9jb6kQtccOmi1O2DWveQ_KNrp1DdHurBFIoT0NRTMvQbqFG46QG26IhftCSw_y3-HQnxVpe3tATCZnkkKsHHn9AFbvZV0N9j2KhFkgJnOiSGmttElgvUD3T3msqRwFQ0yfUJpFuUmQaosr7uVknb-MLoy0OOpU5_Q8k-CoEP7Rl_GDUmaxDoVKPfo7eWSAdZpty-9uShsLoHh_TQ',
-      },
-      {
-        id: 'det-2',
-        productName: 'Bộ 6 Ly Trà Men Tro Rạn',
-        classification: 'Men tro tự nhiên • Dung tích 80ml',
-        unitPrice: 400000,
-        quantity: 2,
-        subTotal: 800000,
-        image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCbD_3IzObB4SCkKf5uWvpHRLWQ6IqA-eyuFImLibFDaZ6yccI11u2jIybBaP1fJSM0-yRLVj7qj_lp3qzEp05gIFvNP-zGEAWAg6J_a-6MeO0X0uGzVkjhp300dNN-g_Nnmr50toLuq5JTZ_c4xYyrHbR4Pi8beM_Ru3PnXouOaRXw13tGiuI-7U1WTQz5FhLoCYvSTV89Ck0k6pWz5DtjqrX1Rnd3SyOQ7xEm3nNezX53kW-XtjUF8Q',
-      },
-    ],
-  },
-  {
-    id: 'ord-0889',
-    orderCode: 'ORD-241028-0889',
-    createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    customer: {
-      name: 'Trần Khắc Vượng',
-      email: 'vuong.tran@vietpottery.vn',
-    },
-    receiverName: 'Trần Khắc Vượng',
-    receiverPhone: '0903.881.233',
-    deliveryType: 'PICKUP',
-    deliveryAddress: 'Showroom Gốm Sứ Nghệ Thuật Hữu Nhật, Thôn 1 Bát Tràng, Gia Lâm, HN (Kệ #VIP-04)',
-    shippingProvider: null,
-    trackingCode: null,
-    totalAmount: 1890000,
-    shippingFee: 0,
-    paymentMethod: 'COD',
-    paymentStatus: 'UNPAID',
-    orderStatus: 'READY_FOR_PICKUP',
-    cancelReason: null,
-    orderDetails: [
-      {
-        id: 'det-3',
-        productName: 'Ấm Tử Sa Dáng Thạch Biểu Men Hỏa Biến',
-        classification: 'Lọc cầu 188 lỗ • Nung củi 1.300°C',
-        unitPrice: 1890000,
-        quantity: 1,
-        subTotal: 1890000,
-        image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAIlJbavB5ibKehciyzQ4lLHiFnWImfPw0gIdhpHCjPz0RXYqi6DHAEpghfjK6ueE_Xrbd0-vlKiMDqfkKJ-TQPvYZ0WuqjVt54FQStwIb3ZNvVtORWnGilqJs2N1XG1ikThqpqLr0dcv333ORTWWSbUnZgmby1GnfGqFqelaE3IeyOPVlejSAWl7boQ_58tIy-Tof_LZ5KgAisHkfJb39qViZQPBPFmPcMvAI-mA4Fv1My09R3CvuLTA',
-      },
-    ],
-  },
-  {
-    id: 'ord-0886',
-    orderCode: 'ORD-241028-0886',
-    createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-    customer: {
-      name: 'Lê Hoàng Quân',
-      email: 'quan.le@architect.vn',
-    },
-    receiverName: 'Lê Hoàng Quân',
-    receiverPhone: '0987.332.110',
-    deliveryType: 'SHIPPING',
-    deliveryAddress: 'Chateau Phú Mỹ Hưng, Q.7, TP.HCM',
-    shippingProvider: 'VTP',
-    trackingCode: null,
-    totalAmount: 3820000,
-    shippingFee: 50000,
-    paymentMethod: 'COD',
-    paymentStatus: 'UNPAID',
-    orderStatus: 'PENDING',
-    cancelReason: null,
-    orderDetails: [
-      {
-        id: 'det-4',
-        productName: 'Lọ Hoa Dáng Tỳ Bà Hạt Cát',
-        classification: 'Men cát hạt vàng • Cao 32cm',
-        unitPrice: 1500000,
-        quantity: 2,
-        subTotal: 3000000,
-        image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDPPSbdK0OkjZpmg7dbkx56cyDmBFsj_uuvps2z4UiQkwtlwFsD9LticxBLznNjrXdkIZC99cJtA9TaPgxAZNw7vMpz9hy0IfawemNgWo6YV4lHeJpIBgepPQNGw87Bjf-iRqS2UmLa-gQkEG4BOWKsq448S0FPPDUSIF7PEU0FG5lBS5Eg1QNvJbjKLaknWvmpKaAYqcomIYTfkQDtzfNttKGYX8j_hDc5FfbJNN6fDpeZSA2THTdbPQ',
-      },
-      {
-        id: 'det-5',
-        productName: 'Đĩa Cảnh Trưng Bày Sen Mộc',
-        classification: 'Đường kính 32cm • Vẽ tay thủ công',
-        unitPrice: 820000,
-        quantity: 1,
-        subTotal: 820000,
-        image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBkTtSU5QYDxgb45D0dyLuHMNW9DBQPh20oCn9JTmhb6xb2iCPIKZOQafa6DIoDhGjDJ2MBzYpbPtBzdynG_lmOhMGKtlGvv89F-VLM78__uXAfknuSW_ENAw_S9r08xzP0c-c6VaE45BlelnGeDaQ5Z5QE2chBxjc9AidVPxmnZ56pW5qQ7y7VxRl3Gpqb6SH8_KKV-iav0BaAIDL_84ekaGvbR5923oMKpWvmWGzYFhGtk-ea0HXWhQ',
-      },
-    ],
-  },
-  {
-    id: 'ord-0870',
-    orderCode: 'ORD-241028-0870',
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    customer: {
-      name: 'Võ Minh Trí',
-      email: 'tri.vo@vietart.org',
-    },
-    receiverName: 'Võ Minh Trí',
-    receiverPhone: '0934.112.908',
-    deliveryType: 'SHIPPING',
-    deliveryAddress: '124 Bạch Đằng, Hải Châu, Đà Nẵng',
-    shippingProvider: 'GHTK',
-    trackingCode: 'GHTK-981240188',
-    totalAmount: 5650000,
-    shippingFee: 0,
-    paymentMethod: 'PAYOS',
-    paymentStatus: 'PAID',
-    orderStatus: 'SHIPPING',
-    cancelReason: null,
-    orderDetails: [
-      {
-        id: 'det-6',
-        productName: 'Bộ Bát Đĩa Chu Đậu Tơ Sen 18 Món',
-        classification: 'Hộp quà bọc nhung cao cấp • Men tro rạn cổ',
-        unitPrice: 5650000,
-        quantity: 1,
-        subTotal: 5650000,
-        image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBykgwbauynP75e0ig91jgE6oXfUvfgd7Duu9amfy2_AeY7mUKKsvvi6DA21jTQqj0dHpoiKOIiAy6s9PCZY4hGN4aYlacY81iZcN5egaIo6js8JWOrv52_jTg9O9VjUuboMuo8mA5DOYYtUGhf4EsKtUaXeRMgIYcxdNa9ub5xtbvvAe1USN06Kls7tjLMfJI-_zdtzkaBFQtnmdyCp2e4DjaXA1g6UOuV7D-f3MBz0z7_50KcbEiOUA',
-      },
-    ],
-  },
-];
-
-// Bản đồ nhãn trạng thái chuẩn toàn hệ thống
 const STATUS_LABELS = {
   PENDING: 'Chờ xác nhận',
   PROCESSING: 'Đang chuẩn bị',
@@ -314,10 +163,10 @@ export const AdminOrdersPage = () => {
 
   const handleConfirmStatusChange = async () => {
     if (!statusConfirmTarget) return;
-    const { order, toStatus, toLabel } = statusConfirmTarget;
-    setStatusConfirmTarget(null);
-    await updateOrderStatusDirect(order.id, toStatus);
-    toast.success(`Đã chuyển đơn ${order.orderCode} sang "${toLabel}"!`);
+    const { order, toStatus } = statusConfirmTarget;
+    if (await updateOrderStatusDirect(order.id, toStatus)) {
+      setStatusConfirmTarget(null);
+    }
   };
 
   // Tải danh sách đơn hàng thực tế từ Backend API
@@ -505,7 +354,10 @@ export const AdminOrdersPage = () => {
 
     const nextStatus = order.paymentStatus === 'PAID' ? 'UNPAID' : 'PAID';
     try {
-      await orderApi.adminUpdatePaymentStatus(order.id, { paymentStatus: nextStatus });
+      const result = await orderApi.adminUpdatePaymentStatus(order.id, { paymentStatus: nextStatus });
+      if (!result?.success || result.data?.id !== order.id || result.data?.paymentStatus !== nextStatus) {
+        throw new Error('Invalid payment status response');
+      }
     } catch (e) {
       toast.error(e?.response?.data?.message || 'Không thể cập nhật trạng thái thanh toán.');
       return;
@@ -557,7 +409,10 @@ export const AdminOrdersPage = () => {
 
     const nowIso = new Date().toISOString();
     try {
-      await orderApi.adminUpdateOrderStatus(orderId, { orderStatus: newStatus });
+      const result = await orderApi.adminUpdateOrderStatus(orderId, { orderStatus: newStatus });
+      if (!result?.success || result.data?.id !== orderId || result.data?.orderStatus !== newStatus) {
+        throw new Error('Invalid order status response');
+      }
     } catch (e) {
       toast.error(e?.response?.data?.message || 'Không thể cập nhật trạng thái đơn hàng.');
       return;
@@ -591,7 +446,8 @@ export const AdminOrdersPage = () => {
         ...(newStatus === 'CANCELED' && !prev.canceledAt ? { canceledAt: nowIso } : {}),
       }));
     }
-    toast.success(`Đã cập nhật trạng thái đơn sang ${newStatus}!`);
+    toast.success('Đã cập nhật trạng thái đơn.');
+    return true;
   };
 
   // Nút hành động nhanh: Duyệt đơn (PENDING -> PROCESSING)
@@ -685,11 +541,14 @@ export const AdminOrdersPage = () => {
     }
 
     try {
-      await orderApi.adminUpdateOrderStatus(selectedOrder.id, {
+      const result = await orderApi.adminUpdateOrderStatus(selectedOrder.id, {
         orderStatus: 'SHIPPING',
         shippingProvider: fulfillmentCarrier,
         trackingCode: fulfillmentTrackingCode.trim(),
       });
+      if (!result?.success || result.data?.id !== selectedOrder.id || result.data?.orderStatus !== 'SHIPPING') {
+        throw new Error('Invalid order status response');
+      }
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Không thể bàn giao vận chuyển lúc này.');
       return;
@@ -742,7 +601,6 @@ export const AdminOrdersPage = () => {
 
     if (!canCancelOrder(selectedOrder)) {
       toast.warning('Chỉ có thể hủy đơn chưa thanh toán (UNPAID) ở trạng thái Chờ xác nhận hoặc Đang chuẩn bị.');
-      setIsCancelModalOpen(false);
       return;
     }
 
@@ -756,10 +614,13 @@ export const AdminOrdersPage = () => {
       : cancelReasonSelect;
 
     try {
-      await orderApi.adminUpdateOrderStatus(selectedOrder.id, {
+      const result = await orderApi.adminUpdateOrderStatus(selectedOrder.id, {
         orderStatus: 'CANCELED',
         cancelReason: fullReason,
       });
+      if (!result?.success || result.data?.id !== selectedOrder.id || result.data?.orderStatus !== 'CANCELED') {
+        throw new Error('Invalid order status response');
+      }
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Không thể hủy đơn hàng lúc này.');
       return;

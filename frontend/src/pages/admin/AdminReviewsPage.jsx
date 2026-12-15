@@ -384,33 +384,21 @@ export const AdminReviewsPage = () => {
     const messageToSend = replyMessage.trim();
 
     try {
-      await reviewApi.adminReplyReview(targetId, { adminReply: messageToSend });
-      toast.success(
-        `Đã gửi lời phản hồi từ nghệ nhân tới ${selectedReviewForReply.customerName} thành công!`
-      );
-    } catch (err) {
-      // Optimistic fallback
-      toast.success(
-        `Đã cập nhật lời nhắn từ nghệ nhân xưởng tới ${selectedReviewForReply.customerName}!`
-      );
+      const result = await reviewApi.adminReplyReview(targetId, { adminReply: messageToSend });
+      const reply = result?.data;
+      if (!result?.success || reply?.id !== targetId || typeof reply.adminReply !== 'string' || !reply.replyAt) {
+        throw new Error('Invalid review reply response');
+      }
+      setReviews((previous) => previous.map((review) => review.id === targetId
+        ? { ...review, adminReply: reply.adminReply, replyAt: reply.replyAt, replyTimeAgo: 'Vừa xong' }
+        : review));
+      toast.success('Đã gửi phản hồi đánh giá.');
+      handleCloseReplyModal();
+    } catch (error) {
+      toast.error(error?.response?.data?.message || 'Chưa thể xác nhận phản hồi đã được lưu.');
+    } finally {
+      setIsSubmittingReply(false);
     }
-
-    // Cập nhật state trực tiếp
-    setReviews((prev) =>
-      prev.map((r) =>
-        r.id === targetId
-          ? {
-              ...r,
-              adminReply: messageToSend,
-              replyAt: new Date().toISOString(),
-              replyTimeAgo: 'Vừa xong',
-            }
-          : r
-      )
-    );
-
-    setIsSubmittingReply(false);
-    handleCloseReplyModal();
   };
 
   // ==========================================================================

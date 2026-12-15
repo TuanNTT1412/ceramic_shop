@@ -5,44 +5,27 @@ import { Pagination, SmoothImage } from '../../components/shared';
 import { ProductCardSkeleton } from '../../components/ui/Skeleton';
 import { ROUTES } from '../../constants';
 import { categoryApi, productApi } from '../../api';
-
+import { getStockLabel, hasVariantPrice, productImage } from '../../utils/catalogDisplay';
 function formatCollectionPage(res) {
   if (!Array.isArray(res?.data?.products) || !Number.isInteger(res.data.totalPages)) {
     return null;
   }
-  const fallbackImages = [
-    '/images/product-1.jpg',
-    '/images/hero-vase-800.webp',
-    '/images/cat-tra-dao.jpg',
-    '/images/cat-bat-dia.jpg',
-    '/images/product-2.jpg',
-  ];
-
-  const products = res.data.products.map((p, idx) => {
+  const products = res.data.products.map((p) => {
     const primaryVariant = p.variants?.[0] || {};
     const imgFromDb =
       primaryVariant.images?.find((img) => img.isPrimary)?.imageUrl ||
       primaryVariant.images?.[0]?.imageUrl;
-    const validImage =
-      imgFromDb && !imgFromDb.includes('example.com')
-        ? imgFromDb
-        : fallbackImages[idx % fallbackImages.length];
-    const priceNum = primaryVariant.price || 0;
 
     return {
       id: p.id,
-      tag:
-        primaryVariant.stockQuantity > 0
-          ? `CÒN ${primaryVariant.stockQuantity} TÁC PHẨM`
-          : 'HẾT HÀNG TẠI XƯỞNG',
+      tag: getStockLabel(primaryVariant.stockQuantity).toUpperCase(),
       category1: p.category?.name?.toUpperCase() || 'GỐM SỨ NGHỆ THUẬT',
       category2: primaryVariant.variantName?.toUpperCase() || 'TIÊU CHUẨN',
       title: p.name,
-      desc:
-        p.description ||
-        'Cốt đất sét thô nung nhiệt độ cao 1300°C bằng củi tự nhiên tại xưởng Gốm Sứ Nghệ Thuật Hữu Nhật.',
-      price: `${priceNum.toLocaleString('vi-VN')}₫`,
-      image: validImage,
+      desc: p.description,
+      price: hasVariantPrice(primaryVariant.price) ? primaryVariant.price.toLocaleString('vi-VN') + '₫' : 'Chưa có giá bán',
+      image: productImage(imgFromDb),
+      canPurchase: Boolean(primaryVariant.id) && hasVariantPrice(primaryVariant.price) && Number.isInteger(primaryVariant.stockQuantity) && primaryVariant.stockQuantity > 0,
       has3D: Boolean(p.has3D ?? p.glbUrl),
       soldCount: p.soldCount || 0,
       variantId: primaryVariant.id,
@@ -136,7 +119,7 @@ export const CollectionPage = () => {
   }, [currentPage, filterKey, params, queryKey, retryCount]);
 
   const handleAddToCart = async (product) => {
-    if (product.variantId) await addToCart(product.variantId, 1);
+    if (product.canPurchase) await addToCart(product.variantId, 1);
   };
 
   const selectCategory = (category) => {
@@ -522,7 +505,8 @@ export const CollectionPage = () => {
                             <button
                               type="button"
                               onClick={() => handleAddToCart(item)}
-                              className="px-3 py-1.5 rounded-lg bg-[#c2652a] hover:bg-[#a8521d] text-white dark:bg-[var(--dark-primary)] dark:text-[var(--dark-on-primary)] dark:hover:bg-[var(--dark-primary-hover)] text-xs font-semibold flex items-center gap-1 transition-colors shadow-2xs active:scale-95 cursor-pointer"
+                              disabled={!item.canPurchase}
+                              className="disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg bg-[#c2652a] hover:bg-[#a8521d] text-white dark:bg-[var(--dark-primary)] dark:text-[var(--dark-on-primary)] dark:hover:bg-[var(--dark-primary-hover)] text-xs font-semibold flex items-center gap-1 transition-colors shadow-2xs active:scale-95 cursor-pointer"
                             >
                               <svg
                                 className="w-3.5 h-3.5"
