@@ -170,7 +170,6 @@ export const ROUTES = {
   COLLECTION: '/collection',
   PRODUCT: '/product',
   PRODUCT_DETAIL: '/products/:id',
-  PRODUCT_AR: '/ar/:id',
   CART: '/cart',
   CHECKOUT: '/checkout',
   PAYMENT_RETURN: '/payment/vnpay-return',
