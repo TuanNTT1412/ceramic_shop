@@ -3,7 +3,7 @@ const { z } = require('zod');
 const prisma = require('../../config/db');
 const validate = require('../../middlewares/validate.middleware');
 const { requireInternalKey } = require('../../middlewares/internal.middleware');
-const { applyPaymentResult, getSoldQuantity } = require('./order.service');
+const { applyPaymentResult, getSoldQuantity, getSoldQuantities } = require('./order.service');
 const { orderError } = require('./order.persistence');
 const { getPaymentContext, syncOrderPayment } = require('./order-payment');
 const { getEligibleReturns, getReturnContext, getReturnOrderByCode } = require('./order-return');
@@ -118,6 +118,11 @@ router.post('/orders/:id/payment-result', validate(z.object({
 
 router.get('/products/:id/sold', async (req, res) => {
   res.json({ success: true, data: { soldCount: await getSoldQuantity(req.params.id) } });
+});
+
+router.post('/products/sold-batch', async (req, res) => {
+  const productIds = Array.isArray(req.body?.productIds) ? req.body.productIds : [];
+  res.json({ success: true, data: { soldByProductId: await getSoldQuantities(productIds) } });
 });
 
 module.exports = router;
