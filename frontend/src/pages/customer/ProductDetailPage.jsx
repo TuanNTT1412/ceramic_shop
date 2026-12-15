@@ -6,61 +6,38 @@ import { Modal, ProductDetailSkeleton } from '../../components/ui';
 import { formatCurrency } from '../../utils/format';
 import { ROUTES } from '../../constants';
 import { productApi, reviewApi } from '../../api';
-
+import { getStockLabel, hasVariantPrice, productImage } from '../../utils/catalogDisplay';
 
 const formatProductDetail = (p) => {
   if (!p) return null;
   const variants = (p.variants || []).map((v) => ({
     id: v.id,
     name: v.variantName,
-    spec: `Còn ${v.stockQuantity} tác phẩm tại xưởng`,
+    spec: getStockLabel(v.stockQuantity),
     price: v.price,
     stock: v.stockQuantity,
   }));
 
   const allImages = (p.variants || []).flatMap((v) =>
     (v.images || []).map((img) => ({
-      src:
-        img.imageUrl && !img.imageUrl.includes('example.com')
-          ? img.imageUrl
-          : '/images/hero-vase-800.webp',
-      alt: `${p.name} - ${v.variantName}`,
+      src: productImage(img.imageUrl),
+      alt: productImage(img.imageUrl) === img.imageUrl ? `${p.name} - ${v.variantName}` : 'Chưa có ảnh sản phẩm',
       variantId: v.id,
     }))
   );
-
-  const defaultImg = allImages.length > 0 ? allImages : [{ src: '/images/hero-vase-800.webp', alt: p.name }];
-  const defaultVariants =
-    variants.length > 0
-      ? variants
-      : [{ id: 'default', name: 'Tiêu Chuẩn', spec: 'Mặc định', price: 0 }];
 
   return {
     id: p.id,
     code: `HN-${p.id.slice(0, 6).toUpperCase()}`,
     collection: p.category?.name || 'Gốm Sứ Nghệ Thuật Hữu Nhật',
     title: p.name,
-    desc:
-      p.description ||
-      'Cốt sứ cao lanh tinh luyện, nghệ thuật thấu quang độc bản chế tác thủ công tại Bát Tràng.',
-    badgePrimary: p.category?.name || 'Tác Phẩm Tuyển Chọn',
-    badgeSecondary: 'Sứ Thấu Quang',
-    rating: p.rating || 0,
+    description: p.description,
+    badgePrimary: p.category?.name,
+    rating: p.rating ?? null,
     reviewsCount: p.reviewsCount || 0,
     soldCount: p.soldCount || 0,
-    basePrice: defaultVariants[0]?.price || 0,
-    originalPrice: Math.round((defaultVariants[0]?.price || 0) * 1.15),
-    discountText: 'Ưu đãi đặc biệt',
-    woodBaseGift: 'Kèm bao bọc 5 lớp bảo hiểm vận chuyển tiêu chuẩn',
-    yearOrigin: 'Hữu Nhật • Sứ Thấu Quang 2024',
-    images: defaultImg,
-    variants: defaultVariants,
-    details: [
-      { label: 'Dáng Tác Phẩm', value: p.category?.name || 'Gốm Sứ Nghệ Thuật' },
-      { label: 'Chất Liệu Cốt', value: 'Cốt sứ cao lanh tinh khiết thấu quang' },
-      { label: 'Chế Tác', value: 'Vuốt tay thủ công truyền thống Bát Tràng' },
-      { label: 'Nguồn Gốc', value: 'Xưởng Gốm Sứ Nghệ Thuật Hữu Nhật' },
-    ],
+    images: allImages.length ? allImages : [{ src: productImage(), alt: 'Chưa có ảnh sản phẩm' }],
+    variants,
     glbUrl: p.glbUrl || null,
     webarUrl: p.webarUrl || null,
     arPlacement: p.arPlacement || 'floor',
@@ -88,7 +65,7 @@ const formatProductReviews = (response) => {
     id: review.id,
     author: review.user?.name || 'Khách thỉnh gốm',
     location: review.orderDetail?.classification || 'Tác phẩm độc bản',
-    rating: review.rating || 5,
+    rating: review.rating ?? 0,
     date: review.createdAt ? new Date(review.createdAt).toLocaleDateString('vi-VN') : 'Gần đây',
     badge: 'Đã xác thực thỉnh gốm',
     content: review.comment || '',
@@ -108,8 +85,8 @@ const formatRelatedProducts = (rawProducts, currentId) => {
         id: item.id,
         name: item.name,
         spec: item.category?.name || 'Tác phẩm gốm sứ nghệ thuật',
-        price: item.variants?.[0]?.price || 0,
-        image: image && !image.includes('example.com') ? image : '/images/hero-vase-800.webp',
+        price: hasVariantPrice(item.variants?.[0]?.price) ? item.variants[0].price : 'Chưa có giá bán',
+        image: productImage(image),
         has3D: Boolean(item.has3D ?? item.glbUrl),
         link: `${ROUTES.PRODUCTS}/${item.id}`,
       };
@@ -159,15 +136,6 @@ const ProductDetailContent = ({ id, variantId }) => {
     formatRelatedProducts(productApi.getCachedProducts({ limit: 4 })?.data?.products, id)
   );
 
-  // Modal viết đánh giá & bình luận kèm ảnh
-  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-  const [reviewRating, setReviewRating] = useState(5);
-  const [hoverRating, setHoverRating] = useState(0);
-  const [reviewAuthor, setReviewAuthor] = useState('');
-  const [reviewLocation, setReviewLocation] = useState('');
-  const [reviewContent, setReviewContent] = useState('');
-  const [reviewImages, setReviewImages] = useState([]);
-
   // Tính năng xem 3D 360° & WebAR ướm thử vào phòng
   const [is3DModalOpen, setIs3DModalOpen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
@@ -203,7 +171,7 @@ const ProductDetailContent = ({ id, variantId }) => {
           setSelectedVariant((previous) =>
             formatted.variants.find((variant) => variant.id === previous?.id) ??
             formatted.variants.find((variant) => variant.id === variantId) ??
-            formatted.variants[0]
+             formatted.variants[0] ?? null
           );
           if (variantId) {
             const imageIndex = formatted.images.findIndex((image) => image.variantId === variantId);
@@ -235,11 +203,7 @@ const ProductDetailContent = ({ id, variantId }) => {
     void reviewApi.getReviewsByProduct(id, undefined, { signal })
       .then((response) => {
         if (signal.aborted) return;
-        const reviews = formatProductReviews(response);
-        setReviewsList((previous) => [
-          ...previous.filter((item) => String(item.id).startsWith('rev-')),
-          ...reviews,
-        ]);
+        setReviewsList(formatProductReviews(response));
         setReviewsStatus('ready');
       })
       .catch((err) => {
@@ -251,109 +215,28 @@ const ProductDetailContent = ({ id, variantId }) => {
     return () => controller.abort();
   }, [id, variantId]);
 
-  // Xử lý đính kèm nhiều ảnh từ máy người dùng
-  const handleImageFilesChange = (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-
-    if (reviewImages.length + files.length > 5) {
-      toast.warning('Quý khách chỉ có thể đính kèm tối đa 5 hình ảnh.');
-    }
-
-    const availableSlots = Math.max(0, 5 - reviewImages.length);
-    const filesToRead = files.slice(0, availableSlots);
-
-    filesToRead.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (loadEvt) => {
-        if (loadEvt.target?.result) {
-          setReviewImages((prev) => [...prev, loadEvt.target.result]);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-
-    // Reset input
-    e.target.value = '';
-  };
-
-  // Xóa ảnh đã chọn trong form đánh giá
-  const handleRemoveReviewImage = (indexToRemove) => {
-    setReviewImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
-  };
-
-  // Gửi đánh giá mới
-  const handleSubmitReview = (e) => {
-    e.preventDefault();
-    if (!reviewAuthor.trim()) {
-      toast.warning('Vui lòng nhập họ và tên của Quý khách.');
-      return;
-    }
-    if (!reviewContent.trim()) {
-      toast.warning('Vui lòng nhập nội dung đánh giá cảm nhận.');
-      return;
-    }
-
-    const newReviewItem = {
-      id: `rev-${Date.now()}`,
-      author: reviewAuthor.trim(),
-      location: reviewLocation.trim() || 'Khách thỉnh gốm',
-      rating: reviewRating,
-      date: 'Vừa xong',
-      badge: 'Đã xác thực thỉnh gốm',
-      content: reviewContent.trim(),
-      images: reviewImages,
-    };
-
-    setReviewsList((prev) => [newReviewItem, ...prev]);
-    setIsReviewModalOpen(false);
-    // Reset form
-    setReviewRating(5);
-    setHoverRating(0);
-    setReviewAuthor('');
-    setReviewLocation('');
-    setReviewContent('');
-    setReviewImages([]);
-    toast.success('Cảm ơn Quý khách đã gửi đánh giá kèm hình ảnh thực tế!');
-  };
 
   // Đổi ảnh chính khi click thumbnail
   const handleSwitchImage = (index) => {
     setSelectedImageIndex(index);
   };
 
-  // Đổi phân loại dáng bình
+  const stockLimit = selectedVariant?.stock;
+  const canPurchase = Boolean(selectedVariant?.id) && hasVariantPrice(selectedVariant?.price) && Number.isInteger(stockLimit) && stockLimit > 0;
+
   const handleSelectVariant = (variant) => {
     setSelectedVariant(variant);
-    // Nếu số lượng hiện tại vượt quá tồn kho biến thể mới, hạ về mức tồn kho tối đa
-    if (quantity > variant.stock) {
-      setQuantity(variant.stock);
-    }
+    setQuantity((previous) => variant.stock > 0 ? Math.min(previous, variant.stock) : 1);
   };
 
-  // Tăng giảm số lượng (giới hạn theo tồn kho biến thể)
   const handleUpdateQty = (delta) => {
-    setQuantity((prev) => {
-      const next = prev + delta;
-      if (next < 1) return 1;
-      if (selectedVariant && next > selectedVariant.stock) {
-        toast.warning(`Biến thể ${selectedVariant.name} hiện chỉ còn ${selectedVariant.stock} tác phẩm tại xưởng.`);
-        return selectedVariant.stock;
-      }
-      return next;
-    });
+    if (!canPurchase) return;
+    setQuantity((previous) => Math.max(1, Math.min(previous + delta, stockLimit)));
   };
-
-  // Tính tổng giá trị đơn hàng tức thời (bảo vệ chống null khi trang vừa mount)
-  const currentUnitPrice = selectedVariant?.price || 0;
-  const totalPrice = currentUnitPrice * quantity;
 
   // Thêm vào giỏ hàng
   const handleAddToCart = async () => {
-    if (!selectedVariant) {
-      toast.warning('Vui lòng chọn phân loại dáng bình trước.');
-      return false;
-    }
+    if (!canPurchase || quantity > stockLimit) return false;
     if (!isAuthenticated) {
       toast.warning('Vui lòng đăng nhập để thêm tác phẩm vào giỏ hàng');
       navigate(`${ROUTES.LOGIN}?redirect=${encodeURIComponent(location.pathname)}`);
@@ -371,19 +254,8 @@ const ProductDetailContent = ({ id, variantId }) => {
     }
   };
 
-  // Đặt mua ngay tác phẩm (Thêm vào giỏ và chuyển thẳng sang Checkout)
   const handleBuyNow = async () => {
-    if (!selectedVariant) {
-      toast.warning('Vui lòng chọn phân loại dáng bình trước.');
-      return;
-    }
-    if (!isAuthenticated) {
-      toast.warning('Vui lòng đăng nhập để tiến hành đặt đơn tác phẩm');
-      navigate(`${ROUTES.LOGIN}?redirect=${encodeURIComponent(location.pathname)}`);
-      return;
-    }
-    const success = await addToCart(selectedVariant.id, quantity);
-    if (success) {
+    if (await handleAddToCart()) {
       navigate(ROUTES.CHECKOUT, { state: { variantId: selectedVariant.id } });
     }
   };
@@ -459,7 +331,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                 return (
                   <button
                     key={index}
-                    onClick={() => handleSwitchImage(index)}
+                   onClick={() => handleSwitchImage(index)}
                     type="button"
                     className={`group relative w-16 h-20 md:w-20 md:h-24 rounded-xl overflow-hidden bg-[#e6e0d6] dark:bg-[var(--dark-bg-card-elevated)] shrink-0 focus:outline-none transition-all duration-200 shadow-xs ${
                       isActive
@@ -497,7 +369,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                   imageSize="detail"
                   fetchPriority="high"
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 cursor-zoom-in"
-                  onClick={() =>
+                 onClick={() =>
                     setActiveZoomImage({
                       src: product.images[selectedImageIndex].src,
                       alt: product.images[selectedImageIndex].alt,
@@ -510,16 +382,13 @@ const ProductDetailContent = ({ id, variantId }) => {
                   <span className="px-3 py-1 rounded-full text-[11px] font-sans font-semibold tracking-wider uppercase bg-white/90 dark:bg-[var(--dark-bg-card)] backdrop-blur-md text-[#c2652a] dark:text-[#E9AD75] shadow-xs border border-[#ebdcd0] dark:border-[var(--dark-border)]">
                     {product.badgePrimary}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-sans font-medium bg-[#8c3c3c] text-white shadow-xs self-start">
-                    {product.badgeSecondary}
-                  </span>
                 </div>
 
                 {/* NÚT XEM 3D / AR NẰM TRÊN KHUNG ẢNH CHÍNH */}
                 {product.has3D && (
                   <button
                     type="button"
-                    onClick={() => setIs3DModalOpen(true)}
+                   onClick={() => setIs3DModalOpen(true)}
                     className="absolute bottom-4 left-4 h-10 px-4 rounded-full bg-white/95 dark:bg-[var(--dark-bg-card)] backdrop-blur-md text-[#3a302a] dark:text-[#FAF3EA] flex items-center gap-2 shadow-md hover:bg-[#c2652a] hover:text-white transition-all cursor-pointer border border-[#ebdcd0] dark:border-[var(--dark-border)] text-xs font-semibold group"
                     title="Xem 3D 360° & Đặt thử vào phòng"
                   >
@@ -534,7 +403,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                 {/* Nút phóng to ảnh chi tiết men góc dưới phải */}
                 <button
                   type="button"
-                  onClick={() =>
+                 onClick={() =>
                     setActiveZoomImage({
                       src: product.images[selectedImageIndex].src,
                       alt: product.images[selectedImageIndex].alt,
@@ -555,27 +424,6 @@ const ProductDetailContent = ({ id, variantId }) => {
                 </button>
               </div>
 
-              {/* Chú thích quà tặng & mộc bản ngay dưới ảnh chính */}
-              <div className="mt-4 p-4 rounded-xl bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#605850] dark:text-[#FAF3EA]">
-                <div className="flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[#faefe4] dark:bg-[var(--dark-bg-card-elevated)] text-[#c2652a] dark:text-[#E9AD75] flex items-center justify-center shrink-0">
-                    <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
-                      <path
-                        fillRule="evenodd"
-                        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                  </span>
-                  <span>
-                    Kèm đế đôn gỗ hương mộc tự nhiên trị giá{' '}
-                    <strong className="text-[#3a302a] dark:text-[#FAF3EA] font-semibold">320.000₫</strong>
-                  </span>
-                </div>
-                <span className="font-serif italic text-[#c2652a] dark:text-[#E9AD75] text-sm self-end sm:self-auto">
-                  {product.yearOrigin}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -631,22 +479,15 @@ const ProductDetailContent = ({ id, variantId }) => {
               )}
             </div>
 
-            {/* Khối định giá (Pricing Block) */}
+            {product.description && <p className="mb-4 text-sm">{product.description}</p>}
+
+            {/* Giá bán */}
             <div className="p-5 rounded-2xl bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] mb-6 shadow-2xs">
               <div className="flex items-baseline gap-3 flex-wrap">
                 <span className="font-serif text-3xl sm:text-4xl font-semibold text-[#c2652a] dark:text-[#E9AD75]">
-                  {formatCurrency(selectedVariant?.price || product.basePrice || 0)}
-                </span>
-                <span className="text-sm text-[#9a9088] dark:text-[#C6B5A7] line-through font-sans">
-                  {formatCurrency(product.originalPrice)}
-                </span>
-                <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-[#fce0e0] text-[#8c3c3c]">
-                  {product.discountText}
+                  {hasVariantPrice(selectedVariant?.price) ? formatCurrency(selectedVariant.price) : 'Chưa có giá bán'}
                 </span>
               </div>
-              <p className="text-xs text-[#605850] dark:text-[#FAF3EA] mt-2 leading-relaxed">
-                {product.woodBaseGift}, chứng thư giám định số lò và hộp gấm truyền thống bảo quản.
-              </p>
             </div>
 
             {/* Bộ chọn phân loại sản phẩm (Variant Selector) */}
@@ -656,7 +497,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                   Chọn Phân Loại Dáng Bình
                 </span>
                 <span className="text-[#c2652a] dark:text-[#E9AD75] font-medium">
-                  Đang chọn: {selectedVariant?.name || 'Mặc định'}
+                  Đang chọn: {selectedVariant?.name || 'Chưa có biến thể'}
                 </span>
               </div>
 
@@ -667,7 +508,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                     <button
                       key={v.id}
                       type="button"
-                      onClick={() => handleSelectVariant(v)}
+                     onClick={() => handleSelectVariant(v)}
                       className={`p-3 rounded-xl text-left transition-all duration-200 shadow-2xs ${
                         isSelected
                           ? 'ring-2 ring-[#c2652a] bg-white dark:bg-[var(--dark-bg-card)] border border-[#c2652a]/20 shadow-xs'
@@ -685,7 +526,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                           isSelected ? 'text-[#c2652a] dark:text-[#E9AD75]' : 'text-[#605850] dark:text-[#FAF3EA]'
                         }`}
                       >
-                        {formatCurrency(v.price)}
+                         {hasVariantPrice(v.price) ? formatCurrency(v.price) : 'Chưa có giá bán'}
                       </span>
                     </button>
                   );
@@ -702,8 +543,8 @@ const ProductDetailContent = ({ id, variantId }) => {
               <div className="flex items-center bg-[#f2ece4] dark:bg-[var(--dark-bg-banner)] rounded-xl p-1 shrink-0 justify-between sm:justify-start border border-[#e6e0d6] dark:border-[var(--dark-border)]">
                 <button
                   type="button"
-                  onClick={() => handleUpdateQty(-1)}
-                  disabled={quantity <= 1}
+                 onClick={() => handleUpdateQty(-1)}
+                   disabled={!canPurchase || quantity <= 1}
                   className="w-9 h-9 rounded-lg flex items-center justify-center text-[#605850] dark:text-[#FAF3EA] hover:bg-white dark:hover:bg-[var(--dark-bg-card-hover)] hover:text-[#c2652a] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
                   aria-label="Giảm số lượng"
                 >
@@ -715,12 +556,12 @@ const ProductDetailContent = ({ id, variantId }) => {
                   id="qty-val"
                   className="w-9 text-center text-xs font-bold text-[#3a302a] dark:text-[#FAF3EA] font-mono"
                 >
-                  {quantity}
+                   {canPurchase ? quantity : '—'}
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleUpdateQty(1)}
-                  disabled={quantity >= (selectedVariant?.stock ?? 999)}
+                 onClick={() => handleUpdateQty(1)}
+                   disabled={!canPurchase || quantity >= stockLimit}
                   className="w-9 h-9 rounded-lg flex items-center justify-center text-[#605850] dark:text-[#FAF3EA] hover:bg-white dark:hover:bg-[var(--dark-bg-card-hover)] hover:text-[#c2652a] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
                   aria-label="Tăng số lượng"
                 >
@@ -734,7 +575,8 @@ const ProductDetailContent = ({ id, variantId }) => {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="flex-1 py-3.5 px-5 rounded-xl bg-[#e6e0d6] dark:bg-[var(--dark-bg-card-elevated)] hover:bg-[#dcd6cc] dark:hover:bg-[var(--dark-bg-card-hover)] text-[#3a302a] dark:text-[#FAF3EA] text-xs font-semibold tracking-wide transition-all shadow-2xs flex items-center justify-center cursor-pointer active:scale-98"
+                disabled={!canPurchase || quantity > stockLimit}
+                className="disabled:opacity-50 disabled:cursor-not-allowed flex-1 py-3.5 px-5 rounded-xl bg-[#e6e0d6] dark:bg-[var(--dark-bg-card-elevated)] hover:bg-[#dcd6cc] dark:hover:bg-[var(--dark-bg-card-hover)] text-[#3a302a] dark:text-[#FAF3EA] text-xs font-semibold tracking-wide transition-all shadow-2xs flex items-center justify-center cursor-pointer active:scale-98"
               >
                 <span>Thêm Vào Giỏ Hàng</span>
               </button>
@@ -743,64 +585,11 @@ const ProductDetailContent = ({ id, variantId }) => {
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="flex-1 py-3.5 px-5 rounded-xl bg-[#c2652a] hover:bg-[#aa541e] text-white text-xs font-semibold tracking-wide transition-all shadow-sm flex items-center justify-center cursor-pointer active:scale-98"
+                disabled={!canPurchase || quantity > stockLimit}
+                className="disabled:opacity-50 disabled:cursor-not-allowed flex-1 py-3.5 px-5 rounded-xl bg-[#c2652a] hover:bg-[#aa541e] text-white text-xs font-semibold tracking-wide transition-all shadow-sm flex items-center justify-center cursor-pointer active:scale-98"
               >
                 <span>Mua ngay</span>
               </button>
-            </div>
-
-            {/* 3 Cam kết bảo chứng từ xưởng gốm (Atelier Guarantees) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-              <div className="p-3.5 rounded-xl bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] flex flex-col items-center text-center">
-                <span className="w-8 h-8 rounded-full bg-[#faefe4] dark:bg-[var(--dark-bg-card-elevated)] text-[#c2652a] dark:text-[#E9AD75] flex items-center justify-center mb-1.5">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                    />
-                  </svg>
-                </span>
-                <span className="text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA]">Bảo Hiểm Bể Vỡ 100%</span>
-                <span className="text-[10px] text-[#78706a] dark:text-[#FAF3EA] mt-0.5">
-                  Đổi mới hoặc hoàn tiền tức thì
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] flex flex-col items-center text-center">
-                <span className="w-8 h-8 rounded-full bg-[#faefe4] dark:bg-[var(--dark-bg-card-elevated)] text-[#c2652a] dark:text-[#E9AD75] flex items-center justify-center mb-1.5">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
-                    />
-                  </svg>
-                </span>
-                <span className="text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA]">Hộp Gấm & Chứng Thư</span>
-                <span className="text-[10px] text-[#78706a] dark:text-[#FAF3EA] mt-0.5">
-                  Bọc nhung lụa sang trọng độc bản
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] flex flex-col items-center text-center">
-                <span className="w-8 h-8 rounded-full bg-[#faefe4] dark:bg-[var(--dark-bg-card-elevated)] text-[#c2652a] dark:text-[#E9AD75] flex items-center justify-center mb-1.5">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
-                    />
-                  </svg>
-                </span>
-                <span className="text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA]">Kiểm Men Trước Nhận</span>
-                <span className="text-[10px] text-[#78706a] dark:text-[#FAF3EA] mt-0.5">
-                  Đồng kiểm màu men hỏa biến tại gia
-                </span>
-              </div>
             </div>
           </div>
         </section>
@@ -823,7 +612,7 @@ const ProductDetailContent = ({ id, variantId }) => {
             <div className="flex items-center gap-4">
               <div className="text-center sm:text-left">
                 <span className="font-serif text-4xl sm:text-5xl font-bold text-[#c2652a] dark:text-[#E9AD75]">
-                  {product.rating > 0 ? product.rating.toFixed(1) : '5.0'}
+                  {product.rating > 0 ? product.rating.toFixed(1) : 'Chưa có đánh giá'}
                 </span>
                 <div className="flex text-amber-500 mt-1">
                   {[...Array(5)].map((_, i) => (
@@ -848,10 +637,6 @@ const ProductDetailContent = ({ id, variantId }) => {
               </div>
             </div>
 
-            <div className="text-xs text-[#78706a] dark:text-[#FAF3EA] flex items-center gap-2 bg-[#faf5ee] dark:bg-[var(--dark-bg-page)] px-3.5 py-2 rounded-xl border border-[#ebdcd0] dark:border-[var(--dark-border)]">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>100% đánh giá từ khách hàng đã nghiệm thu gốm tại gia</span>
-            </div>
           </div>
 
           {/* Danh sách bình luận */}
@@ -898,7 +683,7 @@ const ProductDetailContent = ({ id, variantId }) => {
                       <button
                         key={imgIdx}
                         type="button"
-                        onClick={() =>
+                       onClick={() =>
                           setActiveZoomImage({
                             src: imgUrl,
                             alt: `Hình ảnh thực tế từ ${rev.author} - Ảnh ${imgIdx + 1}`,
@@ -1002,219 +787,6 @@ const ProductDetailContent = ({ id, variantId }) => {
       </div>
 
       {/* ========================================================= */}
-      {/* 5. MODAL VIẾT ĐÁNH GIÁ & ĐÍNH KÈM NHIỀU ẢNH THỰC TẾ */}
-      {/* ========================================================= */}
-      {isReviewModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setIsReviewModalOpen(false)}
-        >
-          <div
-            className="relative w-full max-w-lg bg-white dark:bg-[var(--dark-bg-card)] rounded-2xl border border-[#ebdcd0] dark:border-[var(--dark-border)] shadow-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Tiêu đề & Nút đóng */}
-            <div className="flex items-center justify-between pb-4 border-b border-[#f2ece4] dark:border-[#26201b] mb-5">
-              <div>
-                <h3 className="font-serif text-xl font-bold text-[#3a302a] dark:text-[#FAF3EA]">
-                  Viết Đánh Giá - Bình Luận
-                </h3>
-                <p className="text-xs text-[#78706a] dark:text-[#FAF3EA] mt-0.5">
-                  Chia sẻ cảm nhận và hình ảnh thực tế của tác phẩm
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsReviewModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-[#f2ece4] dark:bg-[var(--dark-bg-banner)] text-[#605850] dark:text-[#FAF3EA] hover:text-[#c2652a] flex items-center justify-center transition-colors"
-                aria-label="Đóng biểu mẫu"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitReview} className="space-y-4">
-              {/* Chọn số sao thẩm định */}
-              <div>
-                <label className="block text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA] mb-1.5">
-                  Mức độ hài lòng của Quý khách:
-                </label>
-                <div className="flex items-center gap-1.5">
-                  {[1, 2, 3, 4, 5].map((star) => {
-                    const isFilled = (hoverRating || reviewRating) >= star;
-                    return (
-                      <button
-                        key={star}
-                        type="button"
-                        onMouseEnter={() => setHoverRating(star)}
-                        onMouseLeave={() => setHoverRating(0)}
-                        onClick={() => setReviewRating(star)}
-                        className="p-1 focus:outline-none transition-transform hover:scale-110"
-                        aria-label={`${star} sao`}
-                      >
-                        <svg
-                          className={`w-6 h-6 transition-colors ${
-                            isFilled ? 'text-amber-500 fill-current' : 'text-[#d8d0c8]'
-                          }`}
-                          viewBox="0 0 20 20"
-                        >
-                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                        </svg>
-                      </button>
-                    );
-                  })}
-                  <span className="text-xs font-bold text-[#c2652a] dark:text-[#E9AD75] ml-2">
-                    {reviewRating === 5
-                      ? 'Rất Tuyệt Vời (5/5)'
-                      : reviewRating === 4
-                      ? 'Hài Lòng (4/5)'
-                      : `${reviewRating} sao`}
-                  </span>
-                </div>
-              </div>
-
-              {/* Họ tên & Tỉnh thành */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA] mb-1">
-                    Họ và tên <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ví dụ: Hoàng Tuấn Long"
-                    value={reviewAuthor}
-                    onChange={(e) => setReviewAuthor(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#d8d0c8] dark:border-[var(--dark-border)] bg-[#faf5ee] dark:bg-[var(--dark-bg-page)] text-[#3a302a] dark:text-[#FAF3EA] focus:outline-none focus:ring-1 focus:ring-[#c2652a] focus:bg-white dark:focus:bg-[#1c1815]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA] mb-1">
-                    Tỉnh / Thành phố
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ví dụ: Hà Nội, TP.HCM"
-                    value={reviewLocation}
-                    onChange={(e) => setReviewLocation(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#d8d0c8] dark:border-[var(--dark-border)] bg-[#faf5ee] dark:bg-[var(--dark-bg-page)] text-[#3a302a] dark:text-[#FAF3EA] focus:outline-none focus:ring-1 focus:ring-[#c2652a] focus:bg-white dark:focus:bg-[#1c1815]"
-                  />
-                </div>
-              </div>
-
-              {/* Nội dung đánh giá */}
-              <div>
-                <label className="block text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA] mb-1">
-                  Cảm nhận về tác phẩm <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Hãy chia sẻ về chất gốm, độ dày dặn, màu sắc men tro hoặc trải nghiệm bài trí..."
-                  value={reviewContent}
-                  onChange={(e) => setReviewContent(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#d8d0c8] dark:border-[var(--dark-border)] bg-[#faf5ee] dark:bg-[var(--dark-bg-page)] text-[#3a302a] dark:text-[#FAF3EA] focus:outline-none focus:ring-1 focus:ring-[#c2652a] focus:bg-white dark:focus:bg-[#1c1815] resize-none"
-                />
-              </div>
-
-              {/* ĐÍNH KÈM NHIỀU HÌNH ẢNH THỰC TẾ */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[#3a302a] dark:text-[#FAF3EA]">
-                    Đính kèm hình ảnh thực tế:
-                  </label>
-                  <span className="text-[11px] text-[#78706a] dark:text-[#FAF3EA]">
-                    {reviewImages.length}/5 hình ảnh
-                  </span>
-                </div>
-
-                {/* Nút bấm chọn tệp */}
-                <input
-                  type="file"
-                  id="review-image-input"
-                  multiple
-                  accept="image/*"
-                  onChange={handleImageFilesChange}
-                  className="hidden"
-                  disabled={reviewImages.length >= 5}
-                />
-
-                <label
-                  htmlFor="review-image-input"
-                  className={`w-full py-3 px-4 border-2 border-dashed rounded-xl flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
-                    reviewImages.length >= 5
-                      ? 'border-[#d8d0c8] dark:border-[var(--dark-border)] bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] text-[#9a9088] dark:text-[#C6B5A7] cursor-not-allowed'
-                      : 'border-[#c2652a]/40 bg-[#faefe4]/40 hover:bg-[#faefe4] dark:hover:bg-[var(--dark-bg-card-hover)] text-[#c2652a] dark:text-[#E9AD75]'
-                  }`}
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                  </svg>
-                  <span>
-                    {reviewImages.length >= 5
-                      ? 'Đã đạt giới hạn tối đa 5 ảnh'
-                      : 'Chọn nhiều hình ảnh từ máy (Tối đa 5 ảnh)'}
-                  </span>
-                </label>
-
-                {/* Lưới xem trước các ảnh đã đính kèm (vuông vức) */}
-                {reviewImages.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2.5">
-                    {reviewImages.map((dataUrl, idx) => (
-                      <div
-                        key={idx}
-                        className="relative w-16 h-16 overflow-hidden border border-[#ebdcd0] dark:border-[var(--dark-border)] shadow-2xs group"
-                      >
-                        <img
-                          src={dataUrl}
-                          alt={`Ảnh đính kèm ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveReviewImage(idx)}
-                          className="absolute top-1 right-1 w-5 h-5 bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors shadow-xs"
-                          title="Gỡ ảnh này"
-                        >
-                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Nút thao tác biểu mẫu */}
-              <div className="pt-3 border-t border-[#f2ece4] dark:border-[#26201b] flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsReviewModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-[#d8d0c8] dark:border-[var(--dark-border)] text-[#605850] dark:text-[#FAF3EA] hover:bg-[#f6f0e8] dark:hover:bg-[var(--dark-bg-card-hover)] text-xs font-semibold transition-colors"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#c2652a] hover:bg-[#aa541e] text-white text-xs font-semibold transition-all shadow-sm"
-                >
-                  Đăng Đánh Giá
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
       {/* 6. HỘP THOẠI PHÓNG TO ẢNH CHI TIẾT (LIGHTBOX MODAL) */}
       {/* ========================================================= */}
       {activeZoomImage && (
@@ -1310,7 +882,7 @@ const ProductDetailContent = ({ id, variantId }) => {
               {isMobileDevice ? (
                 <button
                   type="button"
-                  onClick={() => {
+                 onClick={() => {
                     setIs3DModalOpen(false);
                     if (externalArUrl) window.location.assign(externalArUrl);
                     else navigate(arPath);

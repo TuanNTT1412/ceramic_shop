@@ -4,56 +4,6 @@ import { useToast, useAdminFilter } from '../../context';
 import { AdminButton } from '../../components/layout';
 import { TableSkeletonRows } from '../../components/ui';
 
-// Dữ liệu danh mục mẫu đồng bộ thiết kế Stitch & database
-const INITIAL_CATEGORIES = [
-  {
-    id: 'am-chen-tra-dao',
-    name: 'Ấm Chén Trà Đạo',
-    description:
-      'Bộ sưu tập ấm chén hỏa biến & dưỡng trà men tro củi nung nhiệt độ cao',
-    productsCount: 38,
-    updatedAt: '24/10/2025',
-  },
-  {
-    id: 'binh-hoa-dang-co',
-    name: 'Bình Hoa Dáng Cổ',
-    description:
-      'Kiến trúc hình khối dáng cổ, men rạn Sa Thạch và men tro tự nhiên',
-    productsCount: 52,
-    updatedAt: '22/10/2025',
-  },
-  {
-    id: 'bat-dia-ban-tiec-moc',
-    name: 'Bát Đĩa Bàn Tiệc Mộc',
-    description:
-      'Dòng bát đĩa men mộc phục vụ bày tiệc gia đình thuần khiết',
-    productsCount: 45,
-    updatedAt: '18/10/2025',
-  },
-  {
-    id: 'tac-pham-doc-ban',
-    name: 'Tác Phẩm Độc Bản',
-    description:
-      'Những tác phẩm tuyển chọn mẻ nung đặc biệt mang dấu ấn độc bản',
-    productsCount: 18,
-    updatedAt: '15/10/2025',
-  },
-  {
-    id: 'dung-cu-xong-tram',
-    name: 'Dụng Cụ Xông Trầm',
-    description: 'Lư đốt trầm, đĩa xông trầm hương men tro cổ truyền',
-    productsCount: 15,
-    updatedAt: '10/10/2025',
-  },
-  {
-    id: 'phu-kien-tra-huu',
-    name: 'Phụ Kiện Trà Hữu',
-    description: 'Dụng cụ gắp trà, chén tống và khay gốm thô mộc',
-    productsCount: 18,
-    updatedAt: '05/10/2025',
-  },
-];
-
 const formatAdminCategories = (rawList) => {
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
   return rawList.map((cat) => ({
@@ -101,7 +51,7 @@ export const AdminCategoriesPage = () => {
         setCategories(formatAdminCategories(res.data));
       }
     } catch (err) {
-      console.warn('Backend chưa chạy hoặc có lỗi, dùng dữ liệu mẫu:', err?.message);
+      console.warn('Chưa thể tải danh mục từ máy chủ:', err?.message);
     } finally {
       setIsLoading(false);
     }
@@ -215,20 +165,18 @@ export const AdminCategoriesPage = () => {
             name: formData.name.trim(),
             description: formData.description.trim(),
           });
-          createdCategory = res?.data;
+          createdCategory = res?.success ? res.data : null;
         } catch (apiErr) {
           const errMsg = apiErr.response?.data?.message || apiErr.message;
           toast.error(errMsg || 'Lỗi khi tạo danh mục trên máy chủ');
           return;
         }
 
-        const newCategory = {
-          id: createdCategory?.id || `cat-${Date.now()}`,
-          name: createdCategory?.name || formData.name.trim(),
-          description: createdCategory?.description || formData.description.trim() || 'Chưa có mô tả chi tiết',
-          productsCount: 0,
-          updatedAt: currentDate,
-        };
+        if (!createdCategory?.id || typeof createdCategory.name !== 'string') {
+          toast.error('Chưa thể xác nhận danh mục đã được tạo.');
+          return;
+        }
+        const [newCategory] = formatAdminCategories([createdCategory]);
         setCategories((prev) => [newCategory, ...prev]);
         toast.success(`Đã tạo mới danh mục "${formData.name.trim()}" thành công!`);
       } else {

@@ -1,111 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Badge } from '../../components/ui';
-import { ProductCard, CategoryCard, ReviewCard } from '../../components/shared';
-import { useAddToCart, useToast } from '../../context';
+import { ProductCard, CategoryCard } from '../../components/shared';
+import { ProductCardSkeleton, Skeleton } from '../../components/ui/Skeleton';
+import { getStockLabel, hasVariantPrice, productImage } from '../../utils/catalogDisplay';
+import { useAddToCart } from '../../context';
 import { ROUTES } from '../../constants';
 import { categoryApi, productApi } from '../../api';
-
-// 1. Dữ liệu Danh Mục Tuyển Chọn
-const CATEGORIES = [
-  {
-    title: 'Ấm Chén Sa Thạch',
-    subtitle: 'Trà Đạo Thiền Định',
-    description: 'Khả năng giữ nhiệt vượt bậc, tích tụ hương trà sau nhiều năm nung dưỡng men.',
-    image: '/images/cat-tra-dao.jpg',
-    link: ROUTES.PRODUCTS,
-  },
-  {
-    title: 'Bình Dáng Tỳ Bà & Men Tro',
-    subtitle: 'Cắm Hoa Tĩnh Lược',
-    description: 'Dáng dấp thanh tú hoài cổ kết hợp cùng bề mặt thô nhám phong vị sương gió.',
-    image: '/images/cat-binh-hoa.jpg',
-    link: ROUTES.PRODUCTS,
-  },
-  {
-    title: 'Bát Đĩa Bàn Tiệc Hoàng Triều',
-    subtitle: 'Ẩm Thực Tự Nhiên',
-    description: 'Khắc vạch thủ công tinh xảo, men khoáng bền bỉ chịu nhiệt lò nướng và máy rửa.',
-    image: '/images/cat-bat-dia.jpg',
-    link: ROUTES.PRODUCTS,
-  },
-  {
-    title: 'Tượng Thiền Điêu Khắc Mộc',
-    subtitle: 'Tác Phẩm Không Gian',
-    description: 'Tạo hình tối giản, khơi dậy sự tĩnh tại an nhiên nơi góc đọc sách và thiền định.',
-    image: '/images/cat-tuong-thien.jpg',
-    link: ROUTES.PRODUCTS,
-  },
-];
-
-// 2. Dữ liệu Tác Phẩm Tiêu Biểu Xuất Lò
-const FEATURED_PRODUCTS = [
-  {
-    id: 'ML-2401',
-    code: 'ML-2401',
-    name: 'Ấm Trà Thạch Vân Nung Lò Củi',
-    spec: 'Dung tích 220ml • Men tro tự nhiên Quảng Nam',
-    price: 2450000,
-    badge: 'Độc bản nung củi',
-    badgeVariant: 'primary',
-    image: '/images/product-1.jpg',
-  },
-  {
-    id: 'ML-2409',
-    code: 'ML-2409',
-    name: 'Bình Sa Nham Trụ Cao Dáng Mộc',
-    spec: 'Cao 38cm • Đất phù sa lòng sông Thu Bồn',
-    price: 4200000,
-    badge: 'Men Tro Sa Mạc',
-    badgeVariant: 'sand',
-    image: '/images/product-2.jpg',
-  },
-  {
-    id: 'ML-2414',
-    code: 'ML-2414',
-    name: 'Bộ Đĩa Mộc Vành Sóng Trầm Tích',
-    spec: 'Bộ 4 món • Men rơm phong hóa sa thạch',
-    price: 1850000,
-    badge: 'Độc bản nung củi',
-    badgeVariant: 'primary',
-    image: '/images/product-3.jpg',
-  },
-  {
-    id: 'ML-2420',
-    code: 'ML-2420',
-    name: 'Hũ Trữ Trà Phong Sa Nắp Kín',
-    spec: 'Khử ẩm tự nhiên • Triện son nghệ nhân Bùi Hải',
-    price: 1600000,
-    badge: 'Men Tro Sa Mạc',
-    badgeVariant: 'sand',
-    image: '/images/product-4.jpg',
-  },
-];
-
-// 3. Dữ liệu Đánh Giá & Lời Bình
-const TESTIMONIALS = [
-  {
-    name: 'Anh Minh Khang',
-    role: 'Người yêu trà đạo, Hà Nội',
-    quote: 'Cầm chiếc chén sa thạch trên tay, cảm giác ấm sâu và xốp nhẹ tự nhiên như chạm vào đá cuội bên suối. Lớp men tro nham thạch làm nước trà thơm đượm hơn rất nhiều.',
-    rating: 5,
-    avatarLetter: 'M',
-  },
-  {
-    name: 'Chị Thảo Nguyên',
-    role: 'Nhà thiết kế nội thất, TP.HCM',
-    quote: 'Các dự án không gian phong cách hiện đại và tĩnh tại của tôi luôn ưu tiên chọn bình gốm sứ nghệ thuật của Hữu Nhật. Đóng gói 5 lớp bảo vệ chuyển phát hoàn hảo, nguyên vẹn không một vết xước.',
-    rating: 5,
-    avatarLetter: 'T',
-  },
-  {
-    name: 'Bác Hữu Phước',
-    role: 'Người sưu tầm gốm thủ công, Đà Nẵng',
-    quote: 'Mỗi bình hoa là một độc bản không thể có chiếc thứ hai. Vết rạn men tro của lửa củi 1300 độ mang lại cái tình rất riêng mà gốm lò điện hay lò gas không thể chạm tới.',
-    rating: 5,
-    avatarLetter: 'P',
-  },
-];
 
 const FEATURED_QUERY = { limit: 4 };
 
@@ -120,7 +21,7 @@ function formatHomeCategories(response) {
   return response.data.slice(0, images.length).map((category, index) => ({
     title: category.name,
     subtitle: 'Gốm Sứ Nghệ Thuật',
-    description: category.description || 'Chế tác thủ công tinh xảo theo tiêu chuẩn Hữu Nhật.',
+    description: category.description,
     image: images[index],
     link: ROUTES.PRODUCTS,
   }));
@@ -139,12 +40,12 @@ function formatFeaturedProducts(response) {
       id: product.id,
       code: `HN-${product.id.slice(-4).toUpperCase()}`,
       name: product.name,
-      spec: primaryVariant.variantName || product.category?.name || 'Men tro tự nhiên',
-      price: primaryVariant.price || 0,
-      badge: primaryVariant.stockQuantity > 0 ? `Còn ${primaryVariant.stockQuantity} món` : 'Hết hàng',
+      spec: primaryVariant.variantName || product.category?.name,
+      price: hasVariantPrice(primaryVariant.price) ? primaryVariant.price : 'Chưa có giá bán',
+      badge: getStockLabel(primaryVariant.stockQuantity),
       badgeVariant: 'primary',
-      image: image && !image.includes('example.com') ? image : '/images/hero-vase-800.webp',
-      raw: product,
+      image: productImage(image),
+      canPurchase: Boolean(primaryVariant.id) && hasVariantPrice(primaryVariant.price) && Number.isInteger(primaryVariant.stockQuantity) && primaryVariant.stockQuantity > 0,
       variantId: primaryVariant.id,
       has3D: Boolean(product.has3D ?? product.glbUrl),
     };
@@ -153,32 +54,39 @@ function formatFeaturedProducts(response) {
 
 export const HomePage = () => {
   const addToCart = useAddToCart();
-  const toast = useToast();
   const currentYear = new Date().getFullYear();
   const [categoriesList, setCategoriesList] = useState(() => formatHomeCategories(categoryApi.getCachedCategories()));
   const [featuredProductsList, setFeaturedProductsList] = useState(
     () => formatFeaturedProducts(productApi.getCachedProducts(FEATURED_QUERY))
   );
 
+  const [categoriesStatus, setCategoriesStatus] = useState(() => categoryApi.getCachedCategories() ? 'ready' : 'loading');
+  const [featuredProductsStatus, setFeaturedProductsStatus] = useState(() => productApi.getCachedProducts(FEATURED_QUERY) ? 'ready' : 'loading');
+
   useEffect(() => {
     let active = true;
     categoryApi.getCategories()
-      .then((response) => { if (active) setCategoriesList(formatHomeCategories(response)); })
-      .catch((error) => console.warn('Lỗi tải danh mục trang chủ:', error?.message));
+      .then((response) => {
+        if (!active) return;
+        if (!Array.isArray(response?.data)) throw new Error('Invalid category response');
+        setCategoriesList(formatHomeCategories(response));
+        setCategoriesStatus('ready');
+      })
+      .catch(() => { if (active) setCategoriesStatus('error'); });
     productApi.getProducts(FEATURED_QUERY)
-      .then((response) => { if (active) setFeaturedProductsList(formatFeaturedProducts(response)); })
-      .catch((error) => console.warn('Lỗi tải sản phẩm trang chủ:', error?.message));
+      .then((response) => {
+        if (!active) return;
+        if (!Array.isArray(response?.data) && !Array.isArray(response?.data?.products)) throw new Error('Invalid product response');
+        setFeaturedProductsList(formatFeaturedProducts(response));
+        setFeaturedProductsStatus('ready');
+      })
+      .catch(() => { if (active) setFeaturedProductsStatus('error'); });
     return () => { active = false; };
   }, []);
 
   const handleQuickAdd = useCallback(async (product) => {
-    const variantId = product.variantId || product.raw?.variants?.[0]?.id;
-    if (variantId) {
-      await addToCart(variantId, 1);
-    } else {
-      toast.info(`Vui lòng mở chi tiết sản phẩm "${product.name}" để chọn biến thể.`);
-    }
-  }, [addToCart, toast]);
+    if (product.canPurchase) await addToCart(product.variantId, 1);
+  }, [addToCart]);
 
   return (
     <div className="flex flex-col w-full bg-surface dark:bg-[var(--dark-bg-page)] font-sans transition-colors duration-300 ease-in-out">
@@ -296,10 +204,13 @@ export const HomePage = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {(categoriesList.length > 0 ? categoriesList : CATEGORIES).map((category) => (
+            {categoriesStatus === 'loading' && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="aspect-[4/5] rounded-xl" />)}
+            {categoriesList.map((category) => (
               <CategoryCard key={category.title} category={category} />
             ))}
           </div>
+          {categoriesStatus === 'error' && <p role="status">Chưa thể tải danh mục.</p>}
+          {categoriesStatus === 'ready' && !categoriesList.length && <p>Chưa có danh mục.</p>}
         </div>
       </section>
 
@@ -332,13 +243,16 @@ export const HomePage = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {(featuredProductsList.length > 0 ? featuredProductsList : FEATURED_PRODUCTS).map((product) => (
+            {featuredProductsStatus === 'loading' && Array.from({ length: 4 }, (_, i) => <ProductCardSkeleton key={i} />)}
+            {featuredProductsList.map((product) => (
               <ProductCard
                 key={product.id}
                 product={product}
-                onQuickAdd={handleQuickAdd}
+                onQuickAdd={product.canPurchase ? handleQuickAdd : undefined}
               />
             ))}
+          {featuredProductsStatus === 'error' && <p role="status">Chưa thể tải sản phẩm.</p>}
+          {featuredProductsStatus === 'ready' && !featuredProductsList.length && <p>Chưa có sản phẩm.</p>}
           </div>
         </div>
       </section>
@@ -420,34 +334,6 @@ export const HomePage = () => {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================= */}
-      {/* 5. TESTIMONIALS                                            */}
-      {/* ========================================================= */}
-      <section
-        id="section-testimonials"
-        className="w-full py-20 px-6 lg:px-12 bg-surface-container-low dark:bg-gradient-to-b dark:from-[#171310] dark:via-[#191512] dark:to-[#171310] transition-colors duration-300 ease-in-out"
-      >
-        <div className="max-w-7xl mx-auto w-full">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <span className="font-label text-xs uppercase tracking-widest text-[#8a705b] dark:text-[#d97736] font-semibold block mb-2">
-              05 • Lời Bình & Chiêm Nghiệm
-            </span>
-            <h2 className="font-headline text-3xl sm:text-4xl font-normal text-on-surface dark:text-[#f6f0e8]">
-              Đồng Điệu Cùng Người Yêu Gốm
-            </h2>
-            <p className="text-sm text-on-surface-variant dark:text-[#ded5c8] mt-3 font-light">
-              Những chia sẻ chân thành từ các nghệ nhân trà đạo, nhà thiết kế nội thất và những tâm hồn trân quý vẻ đẹp mộc mạc.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {TESTIMONIALS.map((review) => (
-              <ReviewCard key={review.name} review={review} />
-            ))}
           </div>
         </div>
       </section>

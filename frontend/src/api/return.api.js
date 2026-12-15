@@ -16,12 +16,6 @@ export const returnApi = {
   getEligibleItems: () => client.get('/returns/eligible-items'),
 
   /**
-   * Tra cứu đơn hàng theo mã đơn (cho cổng đổi trả)
-   * @param {string} orderCode
-   */
-  lookupOrder: (orderCode) => client.get(`/returns/order-lookup/${orderCode}`),
-
-  /**
    * Khách khởi tạo yêu cầu trả hàng (nhận session & QR code)
    * @param {{ orderId: string, orderDetailId: string, reason: string, customerNote?: string }} data
    */
@@ -36,12 +30,6 @@ export const returnApi = {
    */
   getMyReturns: () => client.get('/returns/my-requests'),
 
-  /**
-   * Chi tiết phiếu trả hàng của tôi
-   * @param {string} id
-   */
-  getMyReturnDetail: (id) => client.get(`/returns/my-requests/${id}`),
-
   // ==========================================
   // ADMIN & STAFF - PHÊ DUYỆT & QUẢN TRỊ TICKET
   // ==========================================
@@ -51,12 +39,6 @@ export const returnApi = {
    */
   adminGetAllReturns: (params) => adminReturnsCache.load(params, () => client.get('/returns/admin', { params })),
   getCachedAdminReturns: (params) => adminReturnsCache.peek(params),
-
-  /**
-   * Chi tiết 1 phiếu trả hàng (kèm ảnh chụp AI 4 góc, vết nứt, refund)
-   * @param {string} id
-   */
-  adminGetReturnDetail: (id) => client.get(`/returns/admin/${id}`),
 
   /**
    * Phê duyệt hoàn tiền (APPROVED -> Ghi nhận dòng tiền âm)
