@@ -1896,14 +1896,17 @@ const MyOrdersContent = ({ account }) => {
                         );
                         const hasDefect =
                           defectViews.has(s.altKey) || defectViews.has(s.key);
-                        // Nếu góc có lỗi -> ưu tiên ảnh đơn đã khoanh lỗi sắc nét (fallback sang panel 3 bên phải của ảnh 3-panel), không lỗi -> ảnh chụp gốc của khách
+                        // Đồng bộ cả 4 góc đều ưu tiên hiển thị ảnh đã tách nền (singleAnnotatedUrl / panel 3), chỉ giữ badge Có lỗi theo hasDefect
+                        const hasProcessedImg = Boolean(
+                          singleAnnotatedUrl || tripletOverlayUrl,
+                        );
                         const isAnnotated = Boolean(
-                          hasDefect && (singleAnnotatedUrl || tripletOverlayUrl),
+                          hasDefect && hasProcessedImg,
                         );
                         const isTripletPanel = Boolean(
-                          isAnnotated && !singleAnnotatedUrl && tripletOverlayUrl,
+                          !singleAnnotatedUrl && tripletOverlayUrl,
                         );
-                        const url = isAnnotated
+                        const url = hasProcessedImg
                           ? singleAnnotatedUrl || tripletOverlayUrl
                           : rawUrl;
                         return {

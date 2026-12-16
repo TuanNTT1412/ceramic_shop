@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ROUTES } from '../../constants';
 import { useAuth } from '../../context';
 import { Skeleton } from '../../components/ui';
+import { DashboardCharts } from '../../components/admin/DashboardCharts';
 import { orderApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/format';
 
@@ -44,6 +45,10 @@ export const AdminDashboardPage = () => {
   const [isLoading, setIsLoading] = useState(() => !orderApi.getCachedDashboardSummary());
   const [hasError, setHasError] = useState(false);
   const [stats, setStats] = useState(() => orderApi.getCachedDashboardSummary() || INITIAL_DASHBOARD_STATS);
+  const [chartDays, setChartDays] = useState(7);
+  const [charts, setCharts] = useState(() => orderApi.getCachedDashboardCharts(7)?.data || null);
+  const [chartsLoading, setChartsLoading] = useState(() => !orderApi.getCachedDashboardCharts(7));
+  const [chartsError, setChartsError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -64,6 +69,28 @@ export const AdminDashboardPage = () => {
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const cached = orderApi.getCachedDashboardCharts(chartDays);
+    if (cached?.data) {
+      setCharts(cached.data);
+      setChartsLoading(false);
+    } else {
+      setChartsLoading(true);
+    }
+    setChartsError(false);
+
+    orderApi.adminGetDashboardCharts(chartDays).then(({ success, data }) => {
+      if (!success || !data) throw new Error('Charts response is missing');
+      if (active) setCharts(data);
+    }).catch(() => {
+      if (active) setChartsError(true);
+    }).finally(() => {
+      if (active) setChartsLoading(false);
+    });
+    return () => { active = false; };
+  }, [chartDays]);
 
   return (
     <div className="flex flex-col gap-8 animate-fadeIn pb-16">
@@ -296,6 +323,14 @@ export const AdminDashboardPage = () => {
           )}
         </div>
       </section>
+
+      <DashboardCharts
+        days={chartDays}
+        onDaysChange={setChartDays}
+        charts={charts}
+        isLoading={chartsLoading}
+        hasError={chartsError}
+      />
 
       {/* ========================================================= */}
       {/* 2. KHU VỰC: KHO TÁC PHẨM & BIẾN THỂ SKU                    */}

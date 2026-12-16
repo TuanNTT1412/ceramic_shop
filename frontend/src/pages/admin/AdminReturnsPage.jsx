@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { returnApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/format';
+import { printReturnAiReport } from '../../utils/printReturnReport';
 import { useToast } from '../../context';
 import { TableSkeletonRows } from '../../components/ui';
 import { RETURN_STATUS, RETURN_STATUS_MAP } from '../../constants';
@@ -32,6 +33,7 @@ export const AdminReturnsPage = () => {
   const [refundAmountInput, setRefundAmountInput] = useState('');
   const [adminNoteInput, setAdminNoteInput] = useState('');
   const [isProcessingAction, setIsProcessingAction] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [aiImageMode, setAiImageMode] = useState('raw'); // 'raw' | 'overlay'
   const [previewImage, setPreviewImage] = useState(null); // { url, label }
 
@@ -95,6 +97,19 @@ export const AdminReturnsPage = () => {
     setRefundAmountInput(String(defaultRefund || ''));
     setAdminNoteInput(ticket.adminNote || '');
     setIsDetailModalOpen(true);
+  };
+
+  const handleExportPdf = async () => {
+    if (!selectedTicket?.aiInspection || isExportingPdf) return;
+    try {
+      setIsExportingPdf(true);
+      await printReturnAiReport(selectedTicket, resolveAiImageUrl);
+    } catch (err) {
+      console.error('Lỗi khi xuất báo cáo PDF:', err);
+      toast.error(err?.message || 'Không thể mở bản in PDF cho biên bản này');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   // Xử lý Phê duyệt hoàn tiền (APPROVED)
@@ -464,18 +479,18 @@ export const AdminReturnsPage = () => {
                       <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-white dark:bg-[var(--dark-bg-card-elevated)] border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200">
                         Thiệt hại: {(Number(selectedTicket.aiInspection.aiDamageScore || 0) * 100).toFixed(1)}%
                       </span>
-                      {selectedTicket.aiInspection.captureSessionId && (
-                        <a
-                          href={`${AI_ORIGIN}/result/${selectedTicket.aiInspection.captureSessionId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors"
-                          title="Mở trang báo cáo chi tiết 4 góc trên AI Server"
-                        >
-                          <span>Báo cáo AI đầy đủ</span>
-                          <span className="material-symbols-outlined text-[13px]">open_in_new</span>
-                        </a>
-                      )}
+                      <button
+                        type="button"
+                        onClick={handleExportPdf}
+                        disabled={isExportingPdf}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:opacity-60"
+                        title="Xuất biên bản giám định AI bản gọn chuẩn A4 (Lưu PDF / In)"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">
+                          {isExportingPdf ? 'progress_activity' : 'picture_as_pdf'}
+                        </span>
+                        <span>{isExportingPdf ? 'Đang tạo PDF...' : 'Xuất báo cáo PDF'}</span>
+                      </button>
                     </div>
                   </div>
 

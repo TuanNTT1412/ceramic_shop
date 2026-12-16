@@ -14,11 +14,25 @@ const prisma = {
       assert.deepEqual(where.OR, [{ orderStatus: 'COMPLETED' }, { paymentStatus: 'PAID' }]);
       return { _sum: { totalAmount: 300000 } };
     },
-    findMany: async () => [],
+    findMany: async () => [
+      { createdAt: new Date(), totalAmount: 250000, orderStatus: 'COMPLETED', paymentStatus: 'PAID' },
+      { createdAt: new Date(), totalAmount: 100000, orderStatus: 'CANCELED', paymentStatus: 'UNPAID' },
+    ],
+    groupBy: async ({ by }) => {
+      if (by[0] === 'orderStatus') {
+        return [{ orderStatus: 'COMPLETED', _count: { _all: 1 } }, { orderStatus: 'CANCELED', _count: { _all: 1 } }];
+      }
+      return [{ paymentMethod: 'COD', _count: { _all: 1 }, _sum: { totalAmount: 250000 } }];
+    },
+  },
+  orderDetail: {
+    groupBy: async () => [
+      { productId: 'p1', productName: 'Bình gốm Bát Tràng', _sum: { quantity: 2, subTotal: 250000 } },
+    ],
   },
 };
 require.cache[databaseModule] = { id: databaseModule, loaded: true, exports: prisma };
-const { getDashboardStats } = require('../src/modules/order/order.service');
+const { getDashboardStats, getDashboardCharts } = require('../src/modules/order/order.service');
 
 for (const [refund, net] of [[120000, 180000], [350000, 0]]) {
   test(`dashboard returns user totals and applies refund ${refund} to weekly gross revenue`, async (t) => {
@@ -48,3 +62,25 @@ for (const [refund, net] of [[120000, 180000], [350000, 0]]) {
     assert.equal(stats.revenueThisWeek, net);
   });
 }
+
+test('getDashboardCharts normalizes days and aggregates daily series, statuses, payments, and top products', async () => {
+  const charts7 = await getDashboardCharts('invalid');
+  assert.equal(charts7.days, 7);
+  assert.equal(charts7.dailySeries.length, 7);
+  assert.equal(charts7.dailySeries[6].orders, 1);
+  assert.equal(charts7.dailySeries[6].revenue, 250000);
+  assert.deepEqual(charts7.orderStatusBreakdown, [
+    { status: 'COMPLETED', count: 1 },
+    { status: 'CANCELED', count: 1 },
+  ]);
+  assert.deepEqual(charts7.paymentMethodBreakdown, [
+    { method: 'COD', count: 1, amount: 250000 },
+  ]);
+  assert.deepEqual(charts7.topProducts, [
+    { productId: 'p1', productName: 'Bình gốm Bát Tràng', quantity: 2, revenue: 250000 },
+  ]);
+
+  const charts30 = await getDashboardCharts('30');
+  assert.equal(charts30.days, 30);
+  assert.equal(charts30.dailySeries.length, 30);
+});

@@ -275,8 +275,37 @@ async function submitAiInspection(customerId, returnRequestId, aiData) {
     }
 
     const itemTotal = returnRequest.subTotal || returnRequest.unitPrice * returnRequest.quantity;
+    let effectiveDamageScore = Number(aiData.aiDamageScore || 0);
+    if (aiData.aiDetectedDamage && effectiveDamageScore < 0.15) {
+      // Quy đổi mức hoàn hợp lý theo loại khuyết tật nếu đầu vào chỉ gửi % diện tích pixel rất nhỏ
+      const typeWeights = { CRACK: [0.35, 0.15], CHIP: [0.30, 0.12], STAIN: [0.15, 0.05], RIBBON: [0.12, 0.04], THREAD: [0.12, 0.04] };
+      const counts = {};
+      if (Array.isArray(aiData.defectDetails) && aiData.defectDetails.length > 0) {
+        aiData.defectDetails.forEach((d) => {
+          const cat = String(d?.category || 'CRACK').toUpperCase();
+          counts[cat] = (counts[cat] || 0) + 1;
+        });
+      } else if (aiData.aiDefectType) {
+        String(aiData.aiDefectType)
+          .split(',')
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+          .forEach((cat) => {
+            counts[cat] = (counts[cat] || 0) + 1;
+          });
+      }
+      let severityScore = 0;
+      Object.entries(counts).forEach(([cat, cnt]) => {
+        const [baseW, extraW] = typeWeights[cat] || [0.15, 0.05];
+        severityScore += baseW + Math.max(0, cnt - 1) * extraW;
+      });
+      const areaBonus = Math.min(Math.max(effectiveDamageScore, 0), 0.25);
+      effectiveDamageScore = Number(
+        Math.min(Math.max((severityScore || 0.2) + areaBonus, 0.15), 1.0).toFixed(4)
+      );
+    }
     const estimatedRefundAmount = aiData.aiDetectedDamage
-      ? Math.round(itemTotal * (aiData.aiDamageScore || 0))
+      ? Math.round(itemTotal * effectiveDamageScore)
       : 0;
 
     await tx.aiInspection.create({
@@ -285,7 +314,7 @@ async function submitAiInspection(customerId, returnRequestId, aiData) {
         captureSessionId: aiData.captureSessionId,
         capturedImages: aiData.capturedImages,
         aiDetectedDamage: aiData.aiDetectedDamage,
-        aiDamageScore: aiData.aiDamageScore,
+        aiDamageScore: effectiveDamageScore,
         aiDefectType: aiData.aiDefectType,
         estimatedRefundAmount,
         customerAgreedWithAi: aiData.customerAgreedWithAi,
