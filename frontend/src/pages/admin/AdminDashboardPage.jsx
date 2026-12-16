@@ -160,9 +160,6 @@ export const AdminDashboardPage = () => {
                   {formatCurrency(stats.revenueThisWeek)}
                 </div>
               </div>
-              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined text-[19px]">payments</span>
-              </div>
             </div>
 
             {/* Chỉ số hoàn tiền từ Sổ cái hoàn tiền (Backend Đợt 5) */}
@@ -191,9 +188,6 @@ export const AdminDashboardPage = () => {
                   {stats.totalOrders} <span className="text-xs font-normal text-on-surface-variant">đơn</span>
                 </div>
               </div>
-              <div className="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-on-surface">
-                <span className="material-symbols-outlined text-[19px]">receipt_long</span>
-              </div>
             </div>
             <div className="mt-3 text-[11px] text-on-surface-variant flex items-center justify-between border-t border-outline-variant/20 pt-2">
               <span>Đã hoàn thành:</span>
@@ -211,9 +205,6 @@ export const AdminDashboardPage = () => {
                 <div className="text-2xl font-headline font-bold text-primary mt-1">
                   {stats.pendingOrders} <span className="text-xs font-normal text-on-surface-variant">đơn</span>
                 </div>
-              </div>
-              <div className="w-9 h-9 rounded-xl bg-primary-fixed flex items-center justify-center text-on-primary-fixed-variant">
-                <span className="material-symbols-outlined text-[19px]">pending_actions</span>
               </div>
             </div>
             <div className="mt-3 text-[11px] text-on-surface-variant flex items-center justify-between border-t border-outline-variant/20 pt-2">
@@ -238,9 +229,6 @@ export const AdminDashboardPage = () => {
                   {stats.shippingOrders} <span className="text-xs font-normal text-on-surface-variant">kiện</span>
                 </div>
               </div>
-              <div className="w-9 h-9 rounded-xl bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed">
-                <span className="material-symbols-outlined text-[19px]">local_shipping</span>
-              </div>
             </div>
             <div className="mt-3 text-[11px] text-on-surface-variant flex items-center justify-between border-t border-outline-variant/20 pt-2">
               <span className="text-secondary font-medium">Vận chuyển ngoại tỉnh</span>
@@ -258,9 +246,6 @@ export const AdminDashboardPage = () => {
                 <div className="text-2xl font-headline font-bold text-on-surface mt-1">
                   {stats.pickupOrders} <span className="text-xs font-normal text-on-surface-variant">đơn</span>
                 </div>
-              </div>
-              <div className="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-on-surface">
-                <span className="material-symbols-outlined text-[19px]">storefront</span>
               </div>
             </div>
             <div className="mt-3 text-[11px] text-on-surface-variant flex items-center justify-between border-t border-outline-variant/20 pt-2">
@@ -442,10 +427,7 @@ export const AdminDashboardPage = () => {
         <div className="bg-surface-container-lowest p-5 rounded-2xl border border-outline-variant/30 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-outline-variant/20">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[19px]">category</span>
-                <h3 className="font-headline font-bold text-sm text-on-surface">Phân Loại Danh Mục</h3>
-              </div>
+              <h3 className="font-headline font-bold text-sm text-on-surface">Phân Loại Danh Mục</h3>
               <Link to={ROUTES.ADMIN.CATEGORIES} className="text-xs text-primary font-semibold hover:underline">
                 Xem tất cả
               </Link>
@@ -472,10 +454,7 @@ export const AdminDashboardPage = () => {
         <div className="bg-surface-container-lowest p-5 rounded-2xl border border-outline-variant/30 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-outline-variant/20">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-amber-500 text-[19px]">star</span>
-                <h3 className="font-headline font-bold text-sm text-on-surface">Thẩm Định &amp; Đánh Giá</h3>
-              </div>
+              <h3 className="font-headline font-bold text-sm text-on-surface">Thẩm Định &amp; Đánh Giá</h3>
               <Link to={ROUTES.ADMIN.REVIEWS} className="text-xs text-primary font-semibold hover:underline">
                 Xem đánh giá
               </Link>
@@ -514,10 +493,7 @@ export const AdminDashboardPage = () => {
           <div className="bg-surface-container-lowest p-5 rounded-2xl border border-outline-variant/30 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-outline-variant/20">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary text-[19px]">group</span>
-                  <h3 className="font-headline font-bold text-sm text-on-surface">Khách Hàng &amp; Nhân Sự</h3>
-                </div>
+                <h3 className="font-headline font-bold text-sm text-on-surface">Khách Hàng &amp; Nhân Sự</h3>
                 <Link to={ROUTES.ADMIN.USERS} className="text-xs text-primary font-semibold hover:underline">
                   Xem tài khoản
                 </Link>

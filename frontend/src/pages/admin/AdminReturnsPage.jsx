@@ -191,36 +191,6 @@ export const AdminReturnsPage = () => {
         </div>
       </div>
 
-      {/* 2. Thẻ tóm tắt chỉ số nhanh */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-[var(--dark-bg-card)] border border-outline-variant/40 dark:border-[var(--dark-border)] shadow-xs">
-          <div className="text-xs text-on-surface-variant font-medium">Tổng Ticket</div>
-          <div className="text-2xl font-bold font-headline text-on-surface mt-1">{counts.all}</div>
-          <div className="text-[11px] text-on-surface-variant mt-0.5">Toàn bộ lịch sử</div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/50 shadow-xs">
-          <div className="text-xs text-blue-800 dark:text-blue-300 font-medium flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
-            Chờ Duyệt (Pending)
-          </div>
-          <div className="text-2xl font-bold font-headline text-blue-900 dark:text-blue-200 mt-1">{counts.submitted}</div>
-          <div className="text-[11px] text-blue-700 dark:text-blue-400 mt-0.5">Khách đã nộp ảnh AI</div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 shadow-xs">
-          <div className="text-xs text-emerald-800 dark:text-emerald-300 font-medium">Đã Duyệt Hoàn Tiền</div>
-          <div className="text-2xl font-bold font-headline text-emerald-900 dark:text-emerald-200 mt-1">{counts.approved}</div>
-          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">Đã ghi sổ Refund</div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-rose-50/60 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 shadow-xs">
-          <div className="text-xs text-rose-800 dark:text-rose-300 font-medium">Đã Từ Chối</div>
-          <div className="text-2xl font-bold font-headline text-rose-900 dark:text-rose-200 mt-1">{counts.rejected}</div>
-          <div className="text-[11px] text-rose-700 dark:text-rose-400 mt-0.5">Không đạt điều kiện</div>
-        </div>
-      </div>
-
       {/* 3. Thanh Lọc Trạng Thái & Ô Tìm Kiếm */}
       <div className="bg-white dark:bg-[var(--dark-bg-card)] rounded-2xl border border-outline-variant/40 dark:border-[var(--dark-border)] shadow-xs p-4 flex flex-col md:flex-row items-center justify-between gap-4">
         {/* Tabs */}

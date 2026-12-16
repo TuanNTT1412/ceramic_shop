@@ -284,14 +284,6 @@ export const AdminPoliciesPage = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <AdminButton
-            variant="secondary"
-            icon="refresh"
-            onClick={refreshPolicies}
-            disabled={busy}
-          >
-            Làm mới
-          </AdminButton>
           <AdminButton variant="primary" icon="add" onClick={openCreateModal} disabled={busy}>
             Thêm chính sách
           </AdminButton>

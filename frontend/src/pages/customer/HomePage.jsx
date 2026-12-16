@@ -12,19 +12,16 @@ const FEATURED_QUERY = { limit: 4 };
 
 function formatHomeCategories(response) {
   if (!Array.isArray(response?.data)) return [];
-  const images = [
-    '/images/cat-tra-dao.jpg',
-    '/images/cat-binh-hoa.jpg',
-    '/images/cat-bat-dia.jpg',
-    '/images/cat-tuong-thien.jpg',
-  ];
-  return response.data.slice(0, images.length).map((category, index) => ({
-    title: category.name,
-    subtitle: 'Gốm Sứ Nghệ Thuật',
-    description: category.description,
-    image: images[index],
-    link: ROUTES.PRODUCTS,
-  }));
+  return response.data
+    .filter((category) => Boolean(category.imageUrl))
+    .slice(0, 4)
+    .map((category) => ({
+      title: category.name,
+      subtitle: 'Gốm Sứ Nghệ Thuật',
+      description: category.description,
+      image: productImage(category.imageUrl),
+      link: `${ROUTES.PRODUCTS}?categoryId=${encodeURIComponent(category.id)}`,
+    }));
 }
 
 function formatFeaturedProducts(response) {
@@ -149,24 +146,14 @@ export const HomePage = () => {
                 height={1024}
                 fetchPriority="high"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-              <div className="absolute bottom-6 left-6 right-6 p-4 rounded-xl bg-surface/95 dark:bg-[#1e1814]/95 backdrop-blur-md shadow-lg flex items-center justify-between border border-white/40 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
-                <div>
-                  <p className="font-headline text-lg font-medium text-on-surface dark:text-[#f6f0e8]">
-                    Bình Gốm Họa Vũ Điệp Hoa - Men Sa Thạch
-                  </p>
-                  <p className="font-label text-xs text-on-surface-variant dark:text-[#ded5c8]">
-                    Mộc bản số #08 • Nung củi 72 giờ
-                  </p>
-                </div>
-              </div>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
             </div>
 
             {/* Thẻ phụ nổi bật góc dưới */}
-            <div className="hidden sm:block absolute -bottom-6 -left-8 w-48 rounded-xl p-3 bg-surface-container-lowest dark:bg-[var(--dark-bg-card)] shadow-xl text-left border border-outline-variant/30 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
-              <div className="w-full h-24 rounded-lg overflow-hidden mb-2 bg-surface-container dark:bg-[var(--dark-bg-page)]">
+            <div className="hidden sm:block absolute -bottom-6 -left-8 w-44 rounded-xl p-3 bg-surface-container-lowest dark:bg-[var(--dark-bg-card)] shadow-xl text-left border border-outline-variant/30 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
+              <div className="w-full aspect-square rounded-lg overflow-hidden mb-2 bg-surface-container dark:bg-[var(--dark-bg-page)]">
                 <img
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                   alt="Chén Sa Mộc Men Tro"
                   src="/images/hero-cup-384.webp"
                   width={384}
@@ -312,25 +299,6 @@ export const HomePage = () => {
                     alt="Nghệ nhân vuốt gốm"
                     src="/images/craftsman.jpg"
                   />
-                </div>
-
-                {/* Khối thông số mẻ lò */}
-                <div className="absolute -bottom-6 right-6 p-5 rounded-2xl bg-surface-container-lowest dark:bg-[var(--dark-bg-card-elevated)] shadow-2xl max-w-xs hidden sm:block border border-outline-variant/30 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 dark:bg-primary/20 flex items-center justify-center text-primary dark:text-[#d97736]">
-                      <span className="material-symbols-outlined text-[18px]">local_fire_department</span>
-                    </div>
-                    <div>
-                      <p className="font-headline text-sm font-semibold text-on-surface dark:text-[#f6f0e8]">
-                        Mẻ Lò Khai Hỏa 05
-                      </p>
-                      <p className="text-[10px] text-outline dark:text-[#a89e92]">Thời gian nung: 72 giờ liên tục</p>
-                    </div>
-                  </div>
-                  <div className="pt-2.5 mt-2.5 border-t border-outline-variant/20 dark:border-[var(--dark-border)] flex items-center justify-between gap-3 text-[11px] text-on-surface-variant dark:text-[#ded5c8]">
-                    <span>Nhiệt độ lò: <strong className="text-on-surface dark:text-[#f6f0e8]">1.300°C</strong></span>
-                    <span className="text-primary dark:text-[#d97736] font-medium">Men tro tự nhiên</span>
-                  </div>
                 </div>
               </div>
             </div>
