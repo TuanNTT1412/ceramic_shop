@@ -207,12 +207,13 @@ const buildReportHtml = (ticket, resolveImageUrl) => {
       print-color-adjust: exact !important;
     }
     body {
+      width: 794px;
       margin: 0;
-      padding: 0;
+      padding: 26px 34px;
       font-family: "Times New Roman", "Segoe UI", Arial, serif;
       color: #1c1917;
-      font-size: 11pt;
-      line-height: 1.38;
+      font-size: 10.5pt;
+      line-height: 1.35;
       background: #ffffff;
     }
     .header {
@@ -643,32 +644,43 @@ export const printReturnAiReport = async (ticket, resolveImageUrl) => {
 
     await waitForIframeImages(iframeDoc, 6000);
 
-    const targetEl = iframeDoc.querySelector('.page') || iframeDoc.body;
+    const targetEl = iframeDoc.body;
+    const captureWidth = Math.max(targetEl.scrollWidth, 794);
     const canvas = await html2canvas(targetEl, {
       scale: 2,
       useCORS: true,
       allowTaint: false,
       backgroundColor: '#ffffff',
       logging: false,
-      windowWidth: 794,
+      width: captureWidth,
+      windowWidth: captureWidth,
     });
 
     const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
-    const imgWidth = pageWidth;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
     const imgData = canvas.toDataURL('image/jpeg', 0.92);
 
+    let imgWidth = pageWidth;
+    let imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    // Nếu nội dung chỉ tràn nhẹ qua trang 2 (< 15%), thu nhẹ theo tỷ lệ để gọn 1 trang A4
+    if (imgHeight > pageHeight && imgHeight <= pageHeight * 1.15) {
+      const fitScale = pageHeight / imgHeight;
+      imgHeight = pageHeight;
+      imgWidth = pageWidth * fitScale;
+    }
+
+    const offsetX = (pageWidth - imgWidth) / 2;
     let heightLeft = imgHeight;
     let position = 0;
-    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
+    pdf.addImage(imgData, 'JPEG', offsetX, position, imgWidth, imgHeight, undefined, 'FAST');
     heightLeft -= pageHeight;
 
-    while (heightLeft > 1) {
+    while (heightLeft > 8) {
       position -= pageHeight;
       pdf.addPage();
-      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
+      pdf.addImage(imgData, 'JPEG', offsetX, position, imgWidth, imgHeight, undefined, 'FAST');
       heightLeft -= pageHeight;
     }
 

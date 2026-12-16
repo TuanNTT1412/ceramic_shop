@@ -420,7 +420,7 @@ export const CollectionPage = () => {
                         </Link>
 
                         {/* Tag góc trên trái */}
-                        <div className="absolute top-3 left-3 bg-[#e8ded2]/90 dark:bg-[var(--dark-bg-card-elevated)]/90 backdrop-blur-xs text-[#5c493a] dark:text-[#FAF3EA] text-[10px] font-bold px-2.5 py-1 rounded-md tracking-wider border border-[#dfd2c4] dark:border-[var(--dark-border-subtle)]">
+                        <div className="absolute top-3 left-3 bg-[#e8ded2]/90 dark:bg-[#2a221d]/90 backdrop-blur-xs text-[#5c493a] dark:text-[#FAF3EA] text-[10px] font-bold px-2.5 py-1 rounded-md tracking-wider border border-[#dfd2c4] dark:border-[var(--dark-border-subtle)]">
                           {item.tag}
                         </div>
 

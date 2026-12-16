@@ -45,7 +45,7 @@ export const Badge = ({
     danger: 'bg-[#fdf2f2] dark:bg-[#2e1816] text-[#b33939] dark:text-[#F0958C] border border-[#fadad9] dark:border-[#4d2622]',
 
     // Nền trắng viền mảnh tối giản
-    outline: 'bg-white/90 dark:bg-[var(--dark-bg-banner)]/90 text-text-muted dark:text-[#C6B5A7] border border-sahara-border dark:border-[var(--dark-border)] backdrop-blur-xs',
+    outline: 'bg-white/90 dark:bg-[#211b17]/90 text-text-muted dark:text-[#C6B5A7] border border-sahara-border dark:border-[var(--dark-border)] backdrop-blur-xs',
   };
 
   // Màu chấm tròn báo trạng thái (status dot)

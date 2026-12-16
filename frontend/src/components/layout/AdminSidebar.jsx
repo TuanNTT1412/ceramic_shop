@@ -39,7 +39,7 @@ export const AdminSidebar = ({
       to: ROUTES.ADMIN.ORDERS,
       label: 'Quản Lý Đơn Hàng',
       icon: 'receipt_long',
-      badge: 'Mới',
+      badge: null,
     },
     {
       to: ROUTES.ADMIN.RETURNS,

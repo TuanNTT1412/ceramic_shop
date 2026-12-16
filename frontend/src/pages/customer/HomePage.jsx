@@ -150,7 +150,7 @@ export const HomePage = () => {
                 fetchPriority="high"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-              <div className="absolute bottom-6 left-6 right-6 p-4 rounded-xl bg-surface/95 dark:bg-[var(--dark-bg-card)]/95 backdrop-blur-md shadow-lg flex items-center justify-between border border-white/40 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
+              <div className="absolute bottom-6 left-6 right-6 p-4 rounded-xl bg-surface/95 dark:bg-[#1e1814]/95 backdrop-blur-md shadow-lg flex items-center justify-between border border-white/40 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
                 <div>
                   <p className="font-headline text-lg font-medium text-on-surface dark:text-[#f6f0e8]">
                     Bình Gốm Họa Vũ Điệp Hoa - Men Sa Thạch
