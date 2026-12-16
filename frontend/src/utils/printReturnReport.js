@@ -1,4 +1,10 @@
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
+import { RETURN_REASONS } from '../constants';
 import { formatCurrency, formatDate } from './format';
+
+const RETURN_REASON_MAP = Object.fromEntries(RETURN_REASONS.map((item) => [item.value, item.label]));
+const translateReturnReason = (reason) => RETURN_REASON_MAP[reason] || reason || '—';
 
 const DEFECT_LABEL_MAP = {
   INTACT: 'Nguyên vẹn',
@@ -165,7 +171,7 @@ const buildReportHtml = (ticket, resolveImageUrl) => {
         <div class="photo-frame">
           ${
             side.primaryUrl
-              ? `<img src="${escapeHtml(side.primaryUrl)}" alt="${escapeHtml(side.label)}" ${
+              ? `<img crossorigin="anonymous" src="${escapeHtml(side.primaryUrl)}" alt="${escapeHtml(side.label)}" ${
                   side.fallbackUrl
                     ? `onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}" data-fb="${escapeHtml(side.fallbackUrl)}"`
                     : ''
@@ -487,7 +493,7 @@ const buildReportHtml = (ticket, resolveImageUrl) => {
     </div>
     <div class="info-row">
       <span class="info-label">Lý do trả:</span>
-      <span class="info-val">${escapeHtml(ticket?.reason || '—')}</span>
+      <span class="info-val">${escapeHtml(translateReturnReason(ticket?.reason))}</span>
     </div>
     <div class="info-row">
       <span class="info-label">Thời gian nộp:</span>
@@ -605,50 +611,90 @@ const waitForIframeImages = (doc, timeoutMs = 5000) => {
 export const printReturnAiReport = async (ticket, resolveImageUrl) => {
   if (!ticket?.aiInspection) return;
 
+  // Mở tab mới đồng bộ ngay khi user click để tránh trình duyệt chặn popup
+  const pdfWindow = window.open('', '_blank');
+  if (pdfWindow) {
+    pdfWindow.document.title = 'Đang tạo báo cáo PDF...';
+    pdfWindow.document.body.innerHTML =
+      '<div style="font-family:system-ui,sans-serif;padding:32px;color:#444;font-size:14px;">Đang tạo file báo cáo PDF, vui lòng chờ giây lát...</div>';
+  }
+
   const { docTitle, html } = buildReportHtml(ticket, resolveImageUrl);
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.left = '-10000px';
+  iframe.style.top = '0';
+  iframe.style.width = '794px';
+  iframe.style.height = '1200px';
   iframe.style.border = '0';
-  iframe.style.visibility = 'hidden';
   iframe.setAttribute('aria-hidden', 'true');
   document.body.appendChild(iframe);
 
-  const iframeWin = iframe.contentWindow;
-  const iframeDoc = iframe.contentDocument || iframeWin?.document;
-  if (!iframeWin || !iframeDoc) {
-    document.body.removeChild(iframe);
-    throw new Error('Không thể khởi tạo khung in báo cáo PDF.');
-  }
+  try {
+    const iframeWin = iframe.contentWindow;
+    const iframeDoc = iframe.contentDocument || iframeWin?.document;
+    if (!iframeWin || !iframeDoc) {
+      throw new Error('Không thể khởi tạo khung tạo báo cáo PDF.');
+    }
 
-  iframeDoc.open();
-  iframeDoc.write(html);
-  iframeDoc.close();
+    iframeDoc.open();
+    iframeDoc.write(html);
+    iframeDoc.close();
 
-  await waitForIframeImages(iframeDoc, 5000);
+    await waitForIframeImages(iframeDoc, 6000);
 
-  const prevTitle = document.title;
-  document.title = docTitle;
+    const targetEl = iframeDoc.querySelector('.page') || iframeDoc.body;
+    const canvas = await html2canvas(targetEl, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: '#ffffff',
+      logging: false,
+      windowWidth: 794,
+    });
 
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    document.title = prevTitle;
+    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const imgWidth = pageWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    const imgData = canvas.toDataURL('image/jpeg', 0.92);
+
+    let heightLeft = imgHeight;
+    let position = 0;
+    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
+    heightLeft -= pageHeight;
+
+    while (heightLeft > 1) {
+      position -= pageHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight, undefined, 'FAST');
+      heightLeft -= pageHeight;
+    }
+
+    const pdfBlob = pdf.output('blob');
+    const pdfUrl = URL.createObjectURL(pdfBlob);
+
+    if (pdfWindow && !pdfWindow.closed) {
+      pdfWindow.location.href = pdfUrl;
+    } else {
+      const link = document.createElement('a');
+      link.href = pdfUrl;
+      link.download = `${docTitle}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 120000);
+  } catch (error) {
+    if (pdfWindow && !pdfWindow.closed) {
+      pdfWindow.close();
+    }
+    throw error;
+  } finally {
     if (iframe.parentNode) {
       iframe.parentNode.removeChild(iframe);
     }
-  };
-
-  iframeWin.addEventListener('afterprint', cleanup, { once: true });
-  window.addEventListener('afterprint', cleanup, { once: true });
-
-  iframeWin.focus();
-  iframeWin.print();
-
-  // Dự phòng dọn iframe nếu trình duyệt không bắn sự kiện afterprint
-  window.setTimeout(cleanup, 60000);
+  }
 };

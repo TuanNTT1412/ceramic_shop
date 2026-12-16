@@ -1,10 +1,14 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
+import { createPortal } from 'react-dom';
 import { returnApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/format';
 import { printReturnAiReport } from '../../utils/printReturnReport';
 import { useToast } from '../../context';
 import { TableSkeletonRows } from '../../components/ui';
-import { RETURN_STATUS, RETURN_STATUS_MAP } from '../../constants';
+import { RETURN_REASONS, RETURN_STATUS, RETURN_STATUS_MAP } from '../../constants';
+
+const RETURN_REASON_MAP = Object.fromEntries(RETURN_REASONS.map((item) => [item.value, item.label]));
+const getReturnReasonLabel = (reason) => RETURN_REASON_MAP[reason] || reason || '—';
 
 const AI_ORIGIN = (import.meta.env.VITE_AI_URL || 'https://ai.gomsuhuunhat.io.vn').replace(/\/+$/, '');
 const resolveAiImageUrl = (url) => {
@@ -393,7 +397,7 @@ export const AdminReturnsPage = () => {
       </div>
 
       {/* 5. MODAL CHI TIẾT TICKET & PHÊ DUYỆT */}
-      {isDetailModalOpen && selectedTicket && (
+      {isDetailModalOpen && selectedTicket && createPortal(
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white dark:bg-[var(--dark-bg-card)] rounded-3xl shadow-2xl border border-outline-variant/40 dark:border-[var(--dark-border)] w-full max-w-3xl overflow-hidden animate-scaleUp my-8">
             {/* Modal Header */}
@@ -444,7 +448,7 @@ export const AdminReturnsPage = () => {
                 <div>
                   <span className="text-on-surface-variant">Lý do khách chọn:</span>
                   <div className="font-semibold text-rose-800 dark:text-rose-300 mt-0.5">
-                    {selectedTicket.reason}
+                    {getReturnReasonLabel(selectedTicket.reason)}
                   </div>
                 </div>
 
@@ -469,12 +473,9 @@ export const AdminReturnsPage = () => {
               {selectedTicket.aiInspection ? (
                 <div className="space-y-4 p-5 rounded-2xl bg-amber-50/40 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-amber-700 dark:text-amber-400">smart_toy</span>
-                      <h4 className="font-headline text-base font-bold text-on-surface">
-                        Kết Quả Phân Tích AI Module 4
-                      </h4>
-                    </div>
+                    <h4 className="font-headline text-base font-bold text-on-surface">
+                      Kết Quả Phân Tích AI Module 4
+                    </h4>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-white dark:bg-[var(--dark-bg-card-elevated)] border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200">
                         Thiệt hại: {(Number(selectedTicket.aiInspection.aiDamageScore || 0) * 100).toFixed(1)}%
@@ -483,12 +484,9 @@ export const AdminReturnsPage = () => {
                         type="button"
                         onClick={handleExportPdf}
                         disabled={isExportingPdf}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:opacity-60"
-                        title="Xuất biên bản giám định AI bản gọn chuẩn A4 (Lưu PDF / In)"
+                        className="inline-flex items-center text-[11px] font-semibold px-3 py-1 rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:opacity-60"
+                        title="Xuất biên bản giám định AI định dạng PDF ở tab mới"
                       >
-                        <span className="material-symbols-outlined text-[14px]">
-                          {isExportingPdf ? 'progress_activity' : 'picture_as_pdf'}
-                        </span>
                         <span>{isExportingPdf ? 'Đang tạo PDF...' : 'Xuất báo cáo PDF'}</span>
                       </button>
                     </div>
@@ -761,42 +759,30 @@ export const AdminReturnsPage = () => {
                       type="button"
                       disabled={isProcessingAction}
                       onClick={handleReject}
-                      className="px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-200 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                      className="px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-200 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                     >
-                      <span className="material-symbols-outlined text-[16px]">cancel</span>
-                      <span>Từ Chối Ticket</span>
+                      Từ Chối Ticket
                     </button>
 
                     <button
                       type="button"
                       disabled={isProcessingAction}
                       onClick={handleApprove}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                      className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-md transition-all cursor-pointer disabled:opacity-50"
                     >
-                      {isProcessingAction ? (
-                        <>
-                          <span className="material-symbols-outlined text-[16px] animate-spin">
-                            progress_activity
-                          </span>
-                          <span>Đang xử lý...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                          <span>Duyệt Hoàn Tiền & Ghi Sổ Cái</span>
-                        </>
-                      )}
+                      {isProcessingAction ? 'Đang xử lý...' : 'Duyệt Hoàn Tiền & Ghi Sổ Cái'}
                     </button>
                   </div>
                 </div>
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* LIGHTBOX PHÓNG TO ẢNH 4 GÓC */}
-      {previewImage && (
+      {previewImage && createPortal(
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
           onClick={() => setPreviewImage(null)}
@@ -833,7 +819,8 @@ export const AdminReturnsPage = () => {
               className="max-h-[82vh] max-w-full rounded-xl object-contain bg-black/40 shadow-2xl border border-white/15"
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
