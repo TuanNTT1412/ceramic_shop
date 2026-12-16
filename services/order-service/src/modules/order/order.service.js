@@ -545,6 +545,111 @@ const getDashboardStats = async () => {
   };
 };
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function toVnDateKey(date) {
+  const vnDate = new Date(date.getTime() + VN_OFFSET_MS);
+  const y = vnDate.getUTCFullYear();
+  const m = String(vnDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(vnDate.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Thống kê chuỗi thời gian & phân bố đơn hàng phục vụ biểu đồ Admin.
+ * @param {number|string} daysInput - 7 hoặc 30 ngày gần nhất (mặc định 7).
+ */
+const getDashboardCharts = async (daysInput = 7) => {
+  const days = Number(daysInput) === 30 ? 30 : 7;
+  const nowVn = new Date(Date.now() + VN_OFFSET_MS);
+  const startUtcMidnight = Date.UTC(
+    nowVn.getUTCFullYear(),
+    nowVn.getUTCMonth(),
+    nowVn.getUTCDate() - (days - 1),
+  );
+  const startDate = new Date(startUtcMidnight - VN_OFFSET_MS);
+
+  const buckets = new Map();
+  for (let i = 0; i < days; i += 1) {
+    const dayDate = new Date(startUtcMidnight + i * 24 * 60 * 60 * 1000);
+    const y = dayDate.getUTCFullYear();
+    const m = String(dayDate.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dayDate.getUTCDate()).padStart(2, "0");
+    const key = `${y}-${m}-${d}`;
+    buckets.set(key, { date: key, label: `${d}/${m}`, revenue: 0, orders: 0 });
+  }
+
+  const [ordersInRange, statusGroups, paymentGroups, topProductGroups] = await Promise.all([
+    prisma.order.findMany({
+      where: { createdAt: { gte: startDate } },
+      select: {
+        createdAt: true,
+        totalAmount: true,
+        orderStatus: true,
+        paymentStatus: true,
+      },
+    }),
+    prisma.order.groupBy({
+      by: ["orderStatus"],
+      where: { createdAt: { gte: startDate } },
+      _count: { _all: true },
+    }),
+    prisma.order.groupBy({
+      by: ["paymentMethod"],
+      where: {
+        createdAt: { gte: startDate },
+        orderStatus: { not: "CANCELED" },
+      },
+      _count: { _all: true },
+      _sum: { totalAmount: true },
+    }),
+    prisma.orderDetail.groupBy({
+      by: ["productId", "productName"],
+      where: {
+        order: {
+          createdAt: { gte: startDate },
+          orderStatus: { not: "CANCELED" },
+        },
+      },
+      _sum: { quantity: true, subTotal: true },
+      orderBy: { _sum: { subTotal: "desc" } },
+      take: 5,
+    }),
+  ]);
+
+  for (const order of ordersInRange) {
+    const key = toVnDateKey(new Date(order.createdAt));
+    const bucket = buckets.get(key);
+    if (!bucket) continue;
+    if (order.orderStatus !== "CANCELED") {
+      bucket.orders += 1;
+    }
+    if (order.orderStatus === "COMPLETED" || order.paymentStatus === "PAID") {
+      bucket.revenue += order.totalAmount || 0;
+    }
+  }
+
+  return {
+    days,
+    dailySeries: Array.from(buckets.values()),
+    orderStatusBreakdown: statusGroups.map((group) => ({
+      status: group.orderStatus,
+      count: group._count?._all ?? 0,
+    })),
+    paymentMethodBreakdown: paymentGroups.map((group) => ({
+      method: group.paymentMethod,
+      count: group._count?._all ?? 0,
+      amount: group._sum?.totalAmount || 0,
+    })),
+    topProducts: topProductGroups.map((group) => ({
+      productId: group.productId,
+      productName: group.productName,
+      quantity: group._sum?.quantity || 0,
+      revenue: group._sum?.subTotal || 0,
+    })),
+  };
+};
+
 module.exports = {
   // Admin
   getAllOrders,
@@ -552,6 +657,7 @@ module.exports = {
   updateOrderStatus,
   updatePaymentStatus,
   getDashboardStats,
+  getDashboardCharts,
   // Customer
   createOrder,
   getMyOrders,

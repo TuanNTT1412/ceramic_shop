@@ -133,6 +133,18 @@ const getDashboardStats = async (req, res, next) => {
   }
 };
 
+const getDashboardCharts = async (req, res, next) => {
+  try {
+    const charts = await orderService.getDashboardCharts(req.query.days);
+    res.status(200).json({
+      success: true,
+      data: charts,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   // Admin
   getAllOrders,
@@ -140,6 +152,7 @@ module.exports = {
   updateOrderStatus,
   updatePaymentStatus,
   getDashboardStats,
+  getDashboardCharts,
   // Customer
   createOrder,
   getMyOrders,

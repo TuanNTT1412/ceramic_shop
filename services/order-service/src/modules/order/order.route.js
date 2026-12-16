@@ -13,6 +13,7 @@ const adminAuth = [authenticate, authorize("STAFF", "ADMIN")];
 
 router.use("/admin/inventory", ...adminAuth, require("./order-inventory.route"));
 router.get("/admin/stats", adminAuth, orderController.getDashboardStats);
+router.get("/admin/charts", adminAuth, orderController.getDashboardCharts);
 router.get("/admin", adminAuth, orderController.getAllOrders);
 router.get("/admin/:id", adminAuth, orderController.getOrderDetail);
 

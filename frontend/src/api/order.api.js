@@ -49,6 +49,11 @@ export const orderApi = {
   // ADMIN & STAFF - QUẢN LÝ ĐƠN TOÀN HỆ THỐNG
   // ==========================================
   adminGetDashboardStats: () => adminDashboardCache.load('raw-stats', () => client.get('/orders/admin/stats')),
+  adminGetDashboardCharts: (days = 7) => adminDashboardCache.load(
+    `charts-${days}`,
+    () => client.get('/orders/admin/charts', { params: { days } })
+  ),
+  getCachedDashboardCharts: (days = 7) => adminDashboardCache.peek(`charts-${days}`),
   getCachedDashboardSummary: () => adminDashboardCache.peek('summary'),
   setCachedDashboardSummary: (summary) => adminDashboardCache.set('summary', summary),
   adminGetAllOrders: (params) => adminOrdersCache.load(params, () => client.get('/orders/admin', { params })),

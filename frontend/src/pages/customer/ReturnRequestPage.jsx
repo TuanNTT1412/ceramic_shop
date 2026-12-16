@@ -594,9 +594,10 @@ export const ReturnRequestPage = () => {
                         const tripletSrc = resolveAiMediaUrl(resultImgs[slot.key]);
                         const hasDefect =
                           isAiDone && (defectViews.has(slot.key) || defectViews.has(slot.capKey));
-                        const isAnnotated = Boolean(hasDefect && (singleAnnSrc || tripletSrc));
-                        const isTripletPanel = Boolean(isAnnotated && !singleAnnSrc && tripletSrc);
-                        const imgSrc = isAnnotated ? singleAnnSrc || tripletSrc : rawSrc;
+                        const hasProcessedImg = Boolean(isAiDone && (singleAnnSrc || tripletSrc));
+                        const isAnnotated = Boolean(hasDefect && hasProcessedImg);
+                        const isTripletPanel = Boolean(hasProcessedImg && !singleAnnSrc && tripletSrc);
+                        const imgSrc = hasProcessedImg ? singleAnnSrc || tripletSrc : rawSrc;
                         const isUploaded = Boolean(imgSrc) && (isAiDone || view?.status === 'uploaded');
                         const slotDefects = defectList.filter((d) => {
                           const dv = String(d?.view || '').toLowerCase();
