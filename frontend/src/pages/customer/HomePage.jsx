@@ -8,7 +8,7 @@ import { useAddToCart } from '../../context';
 import { ROUTES } from '../../constants';
 import { categoryApi, productApi } from '../../api';
 
-const FEATURED_QUERY = { limit: 4 };
+const FEATURED_QUERY = { limit: 4, sort: 'sold_desc' };
 
 function formatHomeCategories(response) {
   if (!Array.isArray(response?.data)) return [];
@@ -154,7 +154,7 @@ export const HomePage = () => {
               <div className="w-full aspect-square rounded-lg overflow-hidden mb-2 bg-surface-container dark:bg-[var(--dark-bg-page)]">
                 <img
                   className="w-full h-full object-contain"
-                  alt="Chén Sa Mộc Men Tro"
+                  alt="Bình Hút Lộc Chùa Một Cột"
                   src="/images/hero-cup-384.webp"
                   width={384}
                   height={384}
@@ -163,9 +163,9 @@ export const HomePage = () => {
                 />
               </div>
               <p className="font-headline text-sm font-semibold text-on-surface dark:text-[#f6f0e8] truncate">
-                Chén Sa Mộc Men Tro
+                Bình Hút Lộc Chùa Một Cột
               </p>
-              <p className="text-[11px] text-on-surface-variant dark:text-[#ded5c8] font-medium">Đất nung Bát Tràng</p>
+              <p className="text-[11px] text-on-surface-variant dark:text-[#ded5c8] font-medium">Gốm sứ Bát Tràng</p>
             </div>
           </div>
         </div>
@@ -293,7 +293,7 @@ export const HomePage = () => {
               </div>
 
               <div className="lg:col-span-6 relative">
-                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-surface-container-high dark:bg-[var(--dark-bg-card-elevated)] shadow-lg border border-outline-variant/20 dark:border-[var(--dark-border)]">
+                <div className="aspect-video rounded-2xl overflow-hidden bg-surface-container-high dark:bg-[var(--dark-bg-card-elevated)] shadow-lg border border-outline-variant/20 dark:border-[var(--dark-border)]">
                   <img
                     className="w-full h-full object-cover"
                     alt="Nghệ nhân vuốt gốm"
