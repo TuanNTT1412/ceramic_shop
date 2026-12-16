@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAddToCart, useToast } from '../../context';
 import { Pagination, SmoothImage } from '../../components/shared';
 import { ProductCardSkeleton } from '../../components/ui/Skeleton';
@@ -35,13 +35,19 @@ function formatCollectionPage(res) {
 }
 
 export const CollectionPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCategoryId = searchParams.get('categoryId');
   const [catalogResult, setCatalogResult] = useState(null);
   const [dbCategories, setDbCategories] = useState(() => categoryApi.getCachedCategories()?.data ?? []);
   const [failedQuery, setFailedQuery] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
   const [searchKeywords, setSearchKeywords] = useState('');
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    if (!initialCategoryId) return null;
+    const cached = categoryApi.getCachedCategories()?.data ?? [];
+    return cached.find((c) => c.id === initialCategoryId) || { id: initialCategoryId, name: '' };
+  });
   const [sortBy, setSortBy] = useState('newest');
   const [currentPage, setCurrentPage] = useState(1);
   const resultsRef = useRef(null);
@@ -91,11 +97,16 @@ export const CollectionPage = () => {
     let active = true;
     categoryApi.getCategories()
       .then((res) => {
-        if (active && Array.isArray(res?.data)) setDbCategories(res.data);
+        if (!active || !Array.isArray(res?.data)) return;
+        setDbCategories(res.data);
+        if (initialCategoryId) {
+          const matched = res.data.find((c) => c.id === initialCategoryId);
+          if (matched) setSelectedCategory(matched);
+        }
       })
       .catch((err) => console.warn('Lỗi tải danh mục:', err?.message));
     return () => { active = false; };
-  }, [retryCount]);
+  }, [retryCount, initialCategoryId]);
 
   useEffect(() => {
     let active = true;

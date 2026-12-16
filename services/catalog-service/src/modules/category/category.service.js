@@ -16,14 +16,36 @@ const createCategory = async (data) => {
 
 // 2. Get all categories
 const getCategories = async () => {
-    return await prisma.category.findMany({
+    const categories = await prisma.category.findMany({
         orderBy: { createdAt: 'desc' },
         include: {
             _count: {
                 select: { products: true }
+            },
+            products: {
+                where: { isActive: true },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+                select: {
+                    variants: {
+                        take: 1,
+                        orderBy: { id: 'asc' },
+                        select: {
+                            images: {
+                                orderBy: [{ isPrimary: 'desc' }, { id: 'asc' }],
+                                take: 1,
+                                select: { imageUrl: true }
+                            }
+                        }
+                    }
+                }
             }
         }
     });
+    return categories.map(({ products, ...cat }) => ({
+        ...cat,
+        imageUrl: products[0]?.variants[0]?.images[0]?.imageUrl || null,
+    }));
 }
 
 // 3. Get a category by ID

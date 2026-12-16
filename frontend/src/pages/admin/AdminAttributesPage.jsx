@@ -316,14 +316,6 @@ export const AdminAttributesPage = () => {
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <AdminButton
-            variant="secondary"
-            icon="refresh"
-            onClick={() => fetchAttributes(true)}
-            disabled={isLoading}
-          >
-            Làm mới
-          </AdminButton>
           {isAdmin && (
             <AdminButton
               icon="add"
