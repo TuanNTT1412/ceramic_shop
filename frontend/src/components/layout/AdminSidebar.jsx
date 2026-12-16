@@ -58,7 +58,7 @@ export const AdminSidebar = ({
       to: ROUTES.ADMIN.REVIEWS,
       label: 'Đánh Giá & Phản Hồi',
       icon: 'rate_review',
-      badge: '08',
+      badge: null,
     },
     {
       to: ROUTES.ADMIN.NEWSLETTER,

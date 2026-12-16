@@ -494,28 +494,6 @@ const MyOrdersContent = ({ account }) => {
     }
   };
 
-  // Tải ảnh đánh giá từ máy
-  const handleReviewImagesUpload = (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-
-    if (reviewImages.length + files.length > 5) {
-      toast.warning("Tối đa 5 hình ảnh feedback.");
-    }
-
-    const slots = Math.max(0, 5 - reviewImages.length);
-    files.slice(0, slots).forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (loadEvt) => {
-        if (loadEvt.target?.result) {
-          setReviewImages((prev) => [...prev, loadEvt.target.result]);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-    e.target.value = "";
-  };
-
   // Gửi hoặc cập nhật đánh giá
   const handleSubmitReview = async () => {
     if (reviewContent.trim().length < 10) {
@@ -1580,62 +1558,6 @@ const MyOrdersContent = ({ account }) => {
               <span className="text-[11px] text-on-surface-variant/70 dark:text-[#FAF3EA] text-right">
                 Tối thiểu 10 ký tự chia sẻ cảm nhận thực tế
               </span>
-            </div>
-
-            {/* Photo Upload Box */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-semibold text-on-surface dark:text-[#FAF3EA]">
-                Thêm ảnh thực tế
-              </span>
-              <div className="flex items-center gap-3 flex-wrap">
-                <input
-                  type="file"
-                  id="modal-photo-upload"
-                  multiple
-                  accept="image/*"
-                  onChange={handleReviewImagesUpload}
-                  className="hidden"
-                />
-                <label
-                  htmlFor="modal-photo-upload"
-                  className="w-16 h-16 rounded-xl bg-surface-container-low dark:bg-[var(--dark-bg-section-alt)] hover:bg-surface-container dark:hover:bg-[var(--dark-bg-card-hover)] flex flex-col items-center justify-center text-on-surface-variant dark:text-[#FAF3EA] gap-1 transition-all cursor-pointer border border-dashed border-outline-variant dark:border-[var(--dark-border)]"
-                >
-                  <span className="material-symbols-outlined text-[20px]">
-                    add_a_photo
-                  </span>
-                  <span className="text-[9px]">Tải ảnh</span>
-                </label>
-
-                {/* Previews */}
-                {reviewImages.map((src, i) => (
-                  <div
-                    key={i}
-                    className="relative w-16 h-16 rounded-xl overflow-hidden border border-outline-variant dark:border-[var(--dark-border)]"
-                  >
-                    <img
-                      src={src}
-                      alt="Feedback"
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setReviewImages((prev) =>
-                          prev.filter((_, idx) => idx !== i),
-                        )
-                      }
-                      className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center text-[10px]"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-
-                <div className="text-[11px] text-on-surface-variant dark:text-[#FAF3EA] leading-relaxed max-w-xs">
-                  Khuyến khích góc chụp tự nhiên với ánh sáng ngày để cộng đồng
-                  thưởng lãm rõ nhất chất gốm.
-                </div>
-              </div>
             </div>
 
             {/* Modal Footer */}
