@@ -92,7 +92,7 @@ export const HomePage = () => {
       {/* ========================================================= */}
       <section
         id="section-hero"
-        className="relative w-full overflow-hidden bg-surface dark:bg-[var(--dark-bg-page)] dark:bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(217,119,54,0.035),rgba(23,19,16,0))] py-12 md:py-20 lg:py-24 px-6 lg:px-12 transition-colors duration-300 ease-in-out"
+        className="relative w-full overflow-hidden bg-surface dark:bg-[var(--dark-bg-page)] dark:bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(217,119,54,0.035),rgba(23,19,16,0))] pt-6 pb-12 md:pt-8 md:pb-16 lg:pt-8 lg:pb-16 px-6 lg:px-12 transition-colors duration-300 ease-in-out"
       >
         {/* Ambient atmospheric kiln glow (nhẹ nhàng, khuếch tán êm dịu) */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 max-w-4xl h-80 bg-primary/[0.02] dark:bg-primary/[0.03] rounded-full blur-3xl pointer-events-none" />
@@ -249,45 +249,35 @@ export const HomePage = () => {
       {/* ========================================================= */}
       <section
         id="section-philosophy"
-        className="w-full py-10 px-6 lg:px-12 bg-surface dark:bg-[var(--dark-bg-page)] transition-colors duration-300 ease-in-out"
+        className="w-full py-12 lg:py-16 px-6 lg:px-12 bg-surface dark:bg-[var(--dark-bg-page)] transition-colors duration-300 ease-in-out"
       >
         <div className="max-w-7xl mx-auto w-full">
-          <div className="rounded-3xl bg-surface-container dark:bg-gradient-to-br dark:from-[#211c18] dark:to-[#1c1814] p-6 lg:p-10 relative overflow-hidden shadow-xs border border-outline-variant/30 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
+          <div className="rounded-3xl bg-surface-container dark:bg-gradient-to-br dark:from-[#211c18] dark:to-[#1c1814] p-8 lg:p-16 relative overflow-hidden shadow-xs border border-outline-variant/30 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
             {/* Subtle kiln ember ambient flare (dịu nhẹ) */}
             <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-primary/[0.025] blur-3xl pointer-events-none" />
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center relative z-10">
-              <div className="lg:col-span-6 space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10">
+              <div className="lg:col-span-6 space-y-6">
                 <span className="font-label text-xs uppercase tracking-widest text-[#8a705b] dark:text-[#d97736] font-bold">
                   04 • Triết Lý Lò Nung Mộc
                 </span>
-                <h2 className="font-headline text-3xl sm:text-4xl lg:text-[42px] font-normal text-on-surface dark:text-[#f6f0e8] leading-[1.2] tracking-normal">
+                <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-normal text-on-surface dark:text-[#f6f0e8] leading-tight tracking-normal">
                   Khi Đất, Nước & Lửa<br />
-                  <span className="font-medium text-primary dark:text-[#d97736]">Giao Hòa Thành Kiệt Tác</span>
+                  <span className="italic font-medium text-on-surface dark:text-[#f6f0e8] tracking-wide">Giao Hòa Thành Kiệt Tác</span>
                 </h2>
-                <p className="text-sm sm:text-base text-on-surface-variant dark:text-[#ded5c8] leading-relaxed">
+                <p className="text-sm sm:text-base text-on-surface-variant dark:text-[#ded5c8] leading-relaxed font-light">
                   Chúng tôi không tìm kiếm sự bóng bẩy nhân tạo của các hợp chất hóa học. Tại xưởng Gốm Sứ Nghệ Thuật Hữu Nhật, cốt đất cao lanh được tuyển chọn tinh khiết và nhào luyện công phu, tạo nên độ thấu quang và phẩm cấp tuyệt mỹ.
                 </p>
-                <p className="text-sm sm:text-base text-on-surface-variant dark:text-[#ded5c8] leading-relaxed">
+                <p className="text-sm sm:text-base text-on-surface-variant dark:text-[#ded5c8] leading-relaxed font-light">
                   Ngọn lửa củi đượm từ gỗ nhãn rừng nung liên tục 72 giờ không ngắt quãng ở 1.300°C. Lớp men không phải do con người vẽ lên, mà là tàn tro tự nhiên bay phủ lên bề mặt đất đỏ, hóa thành lớp áo thủy tinh tự nhiên mang sắc thái độc nhất vô nhị.
                 </p>
-              </div>
 
-              <div className="lg:col-span-6 space-y-4">
-                <div className="aspect-video rounded-2xl overflow-hidden bg-surface-container-high dark:bg-[var(--dark-bg-card-elevated)] shadow-lg border border-outline-variant/20 dark:border-[var(--dark-border)]">
-                  <img
-                    className="w-full h-full object-cover"
-                    alt="Nghệ nhân vuốt gốm"
-                    src="/images/craftsman.jpg"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="p-4 rounded-xl bg-surface/70 dark:bg-[var(--dark-bg-subbox)] border border-outline-variant/30 dark:border-[var(--dark-border)] transition-colors duration-300 ease-in-out">
                     <h4 className="font-headline text-base font-semibold text-on-surface dark:text-[#f6f0e8]">
                       Vuốt Tay 100%
                     </h4>
-                    <p className="text-xs text-on-surface-variant dark:text-[#ded5c8] mt-1">
+                    <p className="text-xs text-on-surface-variant dark:text-[#ded5c8]">
                       Không dập khuôn công nghiệp, mỗi góc cạnh là dấu ấn vân tay nghệ nhân.
                     </p>
                   </div>
@@ -295,10 +285,20 @@ export const HomePage = () => {
                     <h4 className="font-headline text-base font-semibold text-on-surface dark:text-[#f6f0e8]">
                       Triện Son Chứng Chỉ
                     </h4>
-                    <p className="text-xs text-on-surface-variant dark:text-[#ded5c8] mt-1">
+                    <p className="text-xs text-on-surface-variant dark:text-[#ded5c8]">
                       Tất cả tác phẩm đều có triện khắc đáy và chứng chỉ giấy dó xuất xưởng.
                     </p>
                   </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 relative">
+                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-surface-container-high dark:bg-[var(--dark-bg-card-elevated)] shadow-lg border border-outline-variant/20 dark:border-[var(--dark-border)]">
+                  <img
+                    className="w-full h-full object-cover"
+                    alt="Nghệ nhân vuốt gốm"
+                    src="/images/craftsman.jpg"
+                  />
                 </div>
               </div>
             </div>
