@@ -115,10 +115,21 @@ export const AdminDashboardPage = () => {
       </div>
 
       {/* ========================================================= */}
-      {/* 1. KHU VỰC: DOANH THU & VẬN HÀNH ĐƠN HÀNG                  */}
+      {/* 0.5. BIỂU ĐỒ PHÂN TÍCH BÁN HÀNG (TRÊN CÙNG)               */}
       {/* ========================================================= */}
       {hasError && <p role="alert" className="text-sm text-error">Không thể tải số liệu Dashboard. Vui lòng tải lại trang.</p>}
 
+      <DashboardCharts
+        days={chartDays}
+        onDaysChange={setChartDays}
+        charts={charts}
+        isLoading={chartsLoading}
+        hasError={chartsError}
+      />
+
+      {/* ========================================================= */}
+      {/* 1. KHU VỰC: DOANH THU & VẬN HÀNH ĐƠN HÀNG                  */}
+      {/* ========================================================= */}
       <section className="space-y-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -323,14 +334,6 @@ export const AdminDashboardPage = () => {
           )}
         </div>
       </section>
-
-      <DashboardCharts
-        days={chartDays}
-        onDaysChange={setChartDays}
-        charts={charts}
-        isLoading={chartsLoading}
-        hasError={chartsError}
-      />
 
       {/* ========================================================= */}
       {/* 2. KHU VỰC: KHO TÁC PHẨM & BIẾN THỂ SKU                    */}
