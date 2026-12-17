@@ -480,6 +480,30 @@ const ProductDetailContent = ({ id, variantId }) => {
 
             {product.description && <p className="mb-4 text-sm">{product.description}</p>}
 
+            {/* Thông số kích thước sản phẩm */}
+            {product.dimensions && (
+              <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5 rounded-xl bg-[#f6f0e8]/70 dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] text-xs text-[#605850] dark:text-[#FAF3EA]">
+                <span className="font-semibold uppercase tracking-wider text-[11px] text-[#8a705b] dark:text-[#E9AD75]">
+                  Kích thước:
+                </span>
+                <span>
+                  Cao <strong className="text-[#3a302a] dark:text-[#FAF3EA] font-mono">{product.dimensions.height} cm</strong>
+                </span>
+                <span className="text-[#cec6be] dark:text-[var(--dark-border)]">×</span>
+                <span>
+                  Rộng <strong className="text-[#3a302a] dark:text-[#FAF3EA] font-mono">{product.dimensions.width} cm</strong>
+                </span>
+                {product.dimensions.depth != null && (
+                  <>
+                    <span className="text-[#cec6be] dark:text-[var(--dark-border)]">×</span>
+                    <span>
+                      Sâu <strong className="text-[#3a302a] dark:text-[#FAF3EA] font-mono">{product.dimensions.depth} cm</strong>
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Giá bán */}
             <div className="p-5 rounded-2xl bg-[#f6f0e8] dark:bg-[var(--dark-bg-section-alt)] border border-[#e6e0d6] dark:border-[var(--dark-border)] mb-6 shadow-2xs">
               <div className="flex items-baseline gap-3 flex-wrap">
